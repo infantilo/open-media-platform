@@ -697,6 +697,14 @@ fn set_error(shared: &Shared, tx: &UnboundedSender<Event>, msg: String) {
     let _ = tx.send(Event::Error(msg));
 }
 
+/// Nimmt eine Meldung zurück, wenn die Ursache behoben ist (`prefix` = betroffener Zweig bzw. die ganze Meldung).
+fn clear_error(shared: &Shared, prefix: &str) {
+    let mut last = shared.last_error.lock().expect("lock poisoned");
+    if !prefix.is_empty() && last.starts_with(prefix) {
+        last.clear();
+    }
+}
+
 pub fn run(
     config: Config,
     tx: UnboundedSender<Event>,
@@ -804,8 +812,9 @@ pub fn run(
                                 problem = Some("Ausgangs-Flow trägt noch das alte Format (nachgeschaltete Leser halten ihn offen): Verbraucher trennen und neu verbinden".to_string());
                             }
                         }
-                        if let Some(p) = problem {
-                            set_error(&shared, &tx, format!("Video: {p}"));
+                        match problem {
+                            Some(p) => set_error(&shared, &tx, format!("Video: {p}")),
+                            None => clear_error(&shared, "Video: "),
                         }
                         video = b;
                         *shared.video.lock().expect("lock poisoned") = info;
@@ -830,8 +839,9 @@ pub fn run(
                 match connect_audio(&ctx, &id, &config, &shared, &wake) {
                     Ok((b, info, problem)) => {
                         seen_audio = Some(info.input.clone());
-                        if let Some(p) = problem {
-                            set_error(&shared, &tx, format!("Ton: {p}"));
+                        match problem {
+                            Some(p) => set_error(&shared, &tx, format!("Ton: {p}")),
+                            None => clear_error(&shared, "Ton: "),
                         }
                         audio = b;
                         *shared.audio.lock().expect("lock poisoned") = info;
@@ -849,6 +859,7 @@ pub fn run(
         }};
     }
 
+    let mut map_error = String::new();
     loop {
         heartbeat.fetch_add(1, Ordering::Relaxed);
         if shutdown.load(Ordering::Relaxed) {
@@ -865,6 +876,7 @@ pub fn run(
                 rebuild_video!();
             }
             Command::DisconnectVideo => {
+                clear_error(&shared, "Video: ");
                 video = VideoBranch::None;
                 last_video = None;
                 seen_video = None;
@@ -876,6 +888,7 @@ pub fn run(
                 rebuild_audio!();
             }
             Command::DisconnectAudio => {
+                clear_error(&shared, "Ton: ");
                 audio = AudioBranch::None;
                 last_audio = None;
                 seen_audio = None;
@@ -922,7 +935,10 @@ pub fn run(
                     audio = AudioBranch::None;
                 }
                 let merr = video.map_error();
-                if !merr.is_empty() {
+                if merr.is_empty() {
+                    clear_error(&shared, &std::mem::take(&mut map_error));
+                } else {
+                    map_error.clone_from(&merr);
                     set_error(&shared, &tx, merr);
                 }
                 // Format der Quelle geändert (Rasterwechsel der Leitung)? Dann mit gleichen Ausgangs-IDs neu aufbauen.

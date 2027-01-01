@@ -2,6 +2,7 @@ package feed
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -379,6 +380,51 @@ func (s *Store) Replace(ctx context.Context, channel string, t Target, r *Replac
 		return res, err
 	}
 	return res, tx.Commit()
+}
+
+// Saved ist eine Ersetzung, die bei der Automation angekommen ist.
+type Saved struct {
+	id   string
+	rev  int64
+	data []byte
+	by   string
+	at   time.Time
+}
+
+// Delivered liefert die zugestellte Ersetzung eines Ziels, nil wenn dort die Grundliste liegt.
+func (s *Store) DeliveredReplacement(ctx context.Context, channel string, t Target) (*Saved, error) {
+	var v Saved
+	err := s.db.QueryRowContext(ctx, `SELECT r.replacement_id, r.revision, r.data, r.updated_by, r.updated_at
+		FROM feed_replacements r JOIN feed_delivery d ON d.channel_id=r.channel_id
+		WHERE r.channel_id=$1 AND r.target_kind=$2 AND r.target=$3 AND r.state='active' AND r.seq<=d.delivered_seq`,
+		channel, t.Kind, t.Key).Scan(&v.id, &v.rev, &v.data, &v.by, &v.at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return &v, err
+}
+
+// Restore setzt nach einem abgelehnten Spätversuch (Tausch oder Rücknahme) den Stand zurück, den die Automation sendet.
+func (s *Store) Restore(ctx context.Context, channel string, t Target, v *Saved) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck
+	if err := lock(ctx, tx, channel); err != nil {
+		return err
+	}
+	st, err := bump(ctx, tx, channel)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO feed_replacements (channel_id, target_kind, target, replacement_id, revision, data, seq, state, updated_by, updated_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,'active',$8,$9) ON CONFLICT (channel_id, target_kind, target) DO UPDATE SET
+		replacement_id=$4, revision=$5, data=$6, seq=$7, state='active', updated_by=$8, updated_at=$9`,
+		channel, t.Kind, t.Key, v.id, v.rev, v.data, st.Seq, v.by, v.at); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func replacementState(seq, delivered int64) string {

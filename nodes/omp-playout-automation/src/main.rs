@@ -358,13 +358,18 @@ fn asrun_source(state: &AutomationState, m: &ItemMeta) -> String {
 fn asrun_primary_changed(state: &mut AutomationState, item_id: &str) {
     // Mit `takeAt` ist der Schnitt die Bildgrenze, nicht der Moment dieses Aufrufs.
     let now_ms = if state.cut_tai_ns != 0 { state.cut_utc_ms } else { chrono::Utc::now().timestamp_millis() };
-    let Some(meta) = state.metadata.get(item_id).cloned() else {
-        if item_id == "stop" {
+    let meta = match state.metadata.get(item_id).cloned() {
+        Some(meta) => meta,
+        None if item_id == "stop" => {
             state.asrun.end(now_ms, "STOPPED", "Operator-Stopp (Schwarzbild)");
-        } else {
-            state.asrun.end(now_ms, "INTERRUPTED", &format!("Cart {item_id} unterbricht"));
+            return;
         }
-        return;
+        // Ein Cart ist selbst auf Sendung und gehört (mit Asset, z. B. für die Musikmeldung) ins Protokoll.
+        None => {
+            state.asrun.end(now_ms, "INTERRUPTED", &format!("Cart {item_id} unterbricht"));
+            let Some((_, cart)) = state.carts.iter().find(|(id, _)| id == item_id) else { return };
+            cart.clone()
+        }
     };
     let info = asrun::StartInfo {
         event_id: item_id.to_string(),
@@ -4464,6 +4469,11 @@ fn ad_blocks_json(state: &AutomationState) -> Value {
     )
 }
 
+/// Der Automator darf nur Nodes seines Workflows steuern; bei 403 sagt die Meldung das dazu.
+fn scte_error(e: String) -> String {
+    if e.contains("403") { format!("{e} — der SCTE-Node muss eine Rolle im selben Workflow wie die Playout-Automation sein") } else { e }
+}
+
 /// Kapitel 37: synthetische Marker-Kinder für das Item, das gerade auf Sendung geht (leer, wenn die
 /// Werbeblock-Kennzeichnung aus ist). Sie werden nicht in den Item-Metadaten gespeichert.
 fn ad_break_children(state: &AutomationState, item_id: &str) -> Vec<ChildEvent> {
@@ -4554,7 +4564,7 @@ fn execute_scte35(store: &AutomationStore, child: &ChildEvent, stop: bool) -> Re
     let p = &child.params;
     let action = p.get("action").and_then(Value::as_str).unwrap_or("out");
     if let Some(block_key) = p.get("blockKey").and_then(Value::as_str) {
-        let invoke = |method: &str, args: Value| client.invoke(method, args).map_err(|e| e.to_string());
+        let invoke = |method: &str, args: Value| client.invoke(method, args).map_err(|e| scte_error(e.to_string()));
         return execute_scte35_block(&store.state, &invoke, child, block_key, action, stop, chrono::Utc::now().timestamp_millis());
     }
     let key = format!("{}:{}", child.target, child.id);
@@ -4571,24 +4581,24 @@ fn execute_scte35(store: &AutomationStore, child: &ChildEvent, stop: bool) -> Re
             if let Some(u) = p.get("upid") {
                 args["upid"] = u.clone();
             }
-            client.invoke("signal", args).map_err(|e| e.to_string())
+            client.invoke("signal", args).map_err(|e| scte_error(e.to_string()))
         } else {
             let mut args = serde_json::json!({"eventId": id, "autoReturn": p.get("autoReturn").and_then(Value::as_bool).unwrap_or(true)});
             if let Some(d) = duration {
                 args["durationMs"] = serde_json::json!(d);
             }
-            client.invoke("splice.out", args).map_err(|e| e.to_string())
+            client.invoke("splice.out", args).map_err(|e| scte_error(e.to_string()))
         };
     }
     let id = store.scte35_events.lock().expect("lock poisoned").remove(&key);
     let Some(id) = id else { return Ok(()) };
     if action == "signal" {
         match p.get("endTypeId") {
-            Some(t) => client.invoke("signal", serde_json::json!({"typeId": t, "eventId": id})).map_err(|e| e.to_string()),
+            Some(t) => client.invoke("signal", serde_json::json!({"typeId": t, "eventId": id})).map_err(|e| scte_error(e.to_string())),
             None => Ok(()),
         }
     } else if p.get("returnAtStop").and_then(Value::as_bool).unwrap_or(true) {
-        client.invoke("splice.in", serde_json::json!({"eventId": id})).map_err(|e| e.to_string())
+        client.invoke("splice.in", serde_json::json!({"eventId": id})).map_err(|e| scte_error(e.to_string()))
     } else {
         Ok(())
     }

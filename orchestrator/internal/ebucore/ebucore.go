@@ -12,6 +12,7 @@ package ebucore
 
 import (
 	"bytes"
+	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -263,6 +264,11 @@ func render(v any) string {
 		return strconv.FormatBool(x)
 	case float64:
 		return strconv.FormatFloat(x, 'f', -1, 64)
+	case map[string]any, []any: // Tabellenzeilen: als JSON, nicht als Go-Darstellung
+		b, err := json.Marshal(x)
+		if err == nil {
+			return string(b)
+		}
 	}
 	return fmt.Sprint(v)
 }

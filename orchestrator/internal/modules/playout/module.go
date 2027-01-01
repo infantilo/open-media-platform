@@ -29,6 +29,8 @@ type Services struct {
 	NodeValues NodeOptionValues
 	// Nodes: Auskunft Node → Instanz für den Mitschnitt manueller Eingriffe.
 	Nodes NodeLister
+	// Assets: Metadaten für das Sendeprotokoll (Kapitel 196); nil = keine.
+	Assets AssetMetadata
 	// Publisher zustellt Trigger per NATS; nil = Trigger werden nur gespeichert.
 	Publisher channeltrigger.Publisher
 	// Release: Freigabe-Auskunft des Eingangs für den Preflight (Kap. 74.3); nil = keine Auskunft.
@@ -93,7 +95,7 @@ func (m *Module) Mount(r module.Routes, d module.Deps) error {
 	if m.svc.NodeParam != nil {
 		r.Handle("GET /api/v1/playout/channels/{id}/pull-list", module.Verb(authz.VerbView), handleGetPullList(m.svc.NodeParam, svc))
 	}
-	r.Handle("POST /api/v1/playout/channels/{id}/as-run", module.Authenticated(), handlePostAsRun(m.asrun, svc, az, roles))
+	r.Handle("POST /api/v1/playout/channels/{id}/as-run", module.Authenticated(), handlePostAsRun(m.asrun, svc, az, roles, m.svc.Assets))
 	r.Handle("GET /api/v1/playout/channels/{id}/as-run", module.Verb(authz.VerbView), handleGetAsRun(m.asrun, svc))
 	r.Handle("POST /api/v1/playout/channels/{id}/triggers", module.Authenticated(), handleSendChannelTrigger(m.router, svc, az, roles))
 	r.Handle("POST /api/v1/playout/channels/{id}/trigger-ack", module.Authenticated(), handleAckChannelTrigger(m.router, svc, az, roles))

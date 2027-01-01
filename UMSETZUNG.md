@@ -8863,7 +8863,7 @@ aufgelöst (ohne Asset-Angabe nicht geprüft).
 ## Kapitel 187 — Zulieferung: Sendeprotokoll lückenlos abholen (31.12.2026)
 
 `GET …/as-run?after=<Marke>` (Migration 0085, `change_seq`, je Kanal ein Schreiber), `detail.externalKey` aus der Automation.
-Verifikation: `TestListAfterMissesNothing` (vier gleichzeitige Schreiber). Offen: kein 410 bei zu alter Marke.
+Verifikation: `TestListAfterMissesNothing` (vier gleichzeitige Schreiber). Kein 410 bei zu alter Marke (nachgeholt in Kapitel 196).
 
 ## Kapitel 188 — Werbeblöcke: Kennung des Zulieferers und Neuplanung der Marker (31.12.2026)
 
@@ -8952,3 +8952,23 @@ seines Assets, Seiten und Startdialog im Browser.
 Offen: CPU-Messung auf entferntem Host und im Container nicht am echten Host geprüft; QC, Proxy, Übertragung,
 Transkription, Aufnahme und Speicher nur per Test bzw. gar nicht am Stack; echte Leistungsmessung weiter ungeprüft;
 Host-Agents müssen neu ausgeliefert werden, sonst Schätzwerte.
+
+## Kapitel 196 — Metadaten im As-Run, Nachbesserungen nach Live-Prüfung (01.01.2027)
+
+Neuer Feld-Datentyp `table` (Spaltennamen in `enumValues`, kein EBUCore-Ziel; Export als JSON). Channel-Konfiguration
+`asrunFields` wählt Felder; `asrun.Snapshot` legt sie beim ersten Bericht eines Events in `detail.metadata` ab, `Upsert`
+behält den ersten Stand. Asset über `AssetID`, sonst eindeutiger Dateiname (`Store.AssetByFile`). CSV: Spalte je Feld,
+`?expand=<feld>` = eine Zeile je Tabelleneintrag, Formelzeichen werden entschärft. Carts stehen jetzt als eigene
+Primär-Einträge im As-Run.
+
+Behoben: (1) As-Run-Schlüssel begannen nach einem Neustart der Automation wieder bei 1 und überschrieben alte Einträge;
+sie enthalten jetzt die Zeit. (2) `after=` liefert 410, wenn dazwischen Zeilen gelöscht wurden (Migration 0088).
+(3) Ein abgelehnter, zu später Werbetausch (409) überschrieb den gespeicherten, bereits zugestellten Ersatz; der alte
+Stand wird wiederhergestellt. (4) Normalizer behielt nach Neuaufbau einer Quelle die alte Fehlermeldung. (5) Fehlt dem
+SCTE-Node die Rolle im Workflow der Automation, nennt die 403-Meldung jetzt den Grund.
+
+Verifikation: Modultests (asrun, asset, feed, Automator, Normalizer, UI); am laufenden Stack Abrechnung (Workflow,
+Aufnahme, QC, Übertragung, Transkription, Speicher, Beträge nachgerechnet), Werbetausch (Liste, Ablehnungen, Tausch bei
+laufendem Vorgänger, zu spät = 409, SCTE Out/In), As-Run-Metadaten samt CSV, Feldauswahl und Tabelleneditor im Browser.
+Offen: 410 nur per Test; Metadaten nicht im Radio-As-Run; ffmpeg-Jobs ohne Eingabeliste (Proxy-Tonabschnitte) werden in
+der Abrechnung nur nach Art gezählt; SCTE gegen echten Inserter und CPU-Messung auf entferntem Host ungeprüft.

@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -71,6 +72,9 @@ type Record struct {
 	// ChangeSeq: Änderungsnummer; dient als Fortsetzungsmarke beim Abruf.
 	ChangeSeq int64 `json:"changeSeq,omitempty"`
 }
+
+// ErrCursorExpired: seit der Fortsetzungsmarke wurden Zeilen gelöscht (HTTP 410) — mit after=0 neu abgleichen.
+var ErrCursorExpired = errors.New("Fortsetzungsmarke ist abgelaufen: Einträge wurden seither gelöscht; mit after=0 neu beginnen")
 
 // Filter für die Abfrage.
 type Filter struct {
@@ -157,12 +161,15 @@ ON CONFLICT (channel_id, rec_key) DO UPDATE SET
     planned_duration_ms = COALESCE(EXCLUDED.planned_duration_ms, playout_asrun.planned_duration_ms),
     actual_end = COALESCE(EXCLUDED.actual_end, playout_asrun.actual_end),
     status = EXCLUDED.status, reason = EXCLUDED.reason, mode = EXCLUDED.mode, operator = EXCLUDED.operator,
-    action = EXCLUDED.action, correlation_id = EXCLUDED.correlation_id, detail = EXCLUDED.detail,
+    action = EXCLUDED.action, correlation_id = EXCLUDED.correlation_id, detail = CASE WHEN playout_asrun.detail -> 'metadata' IS NULL THEN EXCLUDED.detail
+        ELSE EXCLUDED.detail || jsonb_build_object('metadata', playout_asrun.detail -> 'metadata') END,
     -- Neue Nummer nur bei echter Änderung; eine wiederholte Lieferung erscheint beim Abnehmer nicht noch einmal.
     change_seq = CASE WHEN (playout_asrun.label, playout_asrun.asset, playout_asrun.source, playout_asrun.status, playout_asrun.reason,
             playout_asrun.action, playout_asrun.operator, playout_asrun.detail, playout_asrun.actual_start, playout_asrun.actual_end, playout_asrun.planned_duration_ms)
         IS DISTINCT FROM (EXCLUDED.label, EXCLUDED.asset, EXCLUDED.source, EXCLUDED.status, EXCLUDED.reason,
-            EXCLUDED.action, EXCLUDED.operator, EXCLUDED.detail, COALESCE(EXCLUDED.actual_start, playout_asrun.actual_start),
+            EXCLUDED.action, EXCLUDED.operator,
+            CASE WHEN playout_asrun.detail -> 'metadata' IS NULL THEN EXCLUDED.detail
+        ELSE EXCLUDED.detail || jsonb_build_object('metadata', playout_asrun.detail -> 'metadata') END, COALESCE(EXCLUDED.actual_start, playout_asrun.actual_start),
             COALESCE(EXCLUDED.actual_end, playout_asrun.actual_end), COALESCE(EXCLUDED.planned_duration_ms, playout_asrun.planned_duration_ms))
         THEN nextval('playout_asrun_change_seq') ELSE playout_asrun.change_seq END`,
 			channelID, r.Key, r.Kind, at.UTC(), r.EventID, r.ChildID, r.Label, r.Asset, r.Source,
@@ -210,6 +217,16 @@ FROM playout_asrun WHERE 1=1`
 	}
 	order := "recorded_at DESC, id DESC"
 	if f.After != nil {
+		if *f.After > 0 && f.ChannelID != "" {
+			var pruned int64
+			err := s.db.QueryRowContext(ctx, `SELECT change_seq FROM playout_asrun_pruned WHERE channel_id = $1`, f.ChannelID).Scan(&pruned)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return nil, err
+			}
+			if *f.After < pruned {
+				return nil, ErrCursorExpired
+			}
+		}
 		add("change_seq > $%d", *f.After)
 		order = "change_seq"
 	}
@@ -260,11 +277,39 @@ func (s *Store) Prune(ctx context.Context, olderThan time.Time) (int64, error) {
 	return res.RowsAffected()
 }
 
-// WriteCSV schreibt die Zeilen als CSV (Excel-freundlich: Semikolon wäre regional, hier Komma/RFC 4180).
-func WriteCSV(w io.Writer, recs []Record) error {
+// WriteCSV schreibt die Zeilen als CSV (RFC 4180). Festgehaltene Metadaten bekommen je Feld eine Spalte. Mit `expand`
+// (Schlüssel eines Tabellenfelds, z. B. eine Musikliste) entsteht je Tabellenzeile eine CSV-Zeile mit eigenen Spalten.
+func WriteCSV(w io.Writer, recs []Record, expand string) error {
 	cw := csv.NewWriter(w)
-	if err := cw.Write([]string{"channel", "kind", "key", "recorded_at", "event_id", "child_id", "label", "asset", "source",
-		"planned_start", "actual_start", "planned_duration_ms", "actual_end", "status", "reason", "mode", "operator", "action", "correlation_id"}); err != nil {
+	meta := make([][]MetaEntry, len(recs))
+	var keys, labels, cols []string
+	expandLabel := ""
+	for i, r := range recs {
+		meta[i] = MetadataOf(r)
+		for _, e := range meta[i] {
+			if e.Key == expand && len(e.Columns) > 0 {
+				expandLabel = e.Label
+				for _, c := range e.Columns {
+					if !slices.Contains(cols, c) {
+						cols = append(cols, c)
+					}
+				}
+				continue
+			}
+			if !slices.Contains(keys, e.Key) {
+				keys, labels = append(keys, e.Key), append(labels, e.Label)
+			}
+		}
+	}
+	head := []string{"channel", "kind", "key", "recorded_at", "event_id", "child_id", "label", "asset", "source",
+		"planned_start", "actual_start", "planned_duration_ms", "actual_end", "status", "reason", "mode", "operator", "action", "correlation_id"}
+	for _, l := range labels {
+		head = append(head, safeCell(l))
+	}
+	for _, c := range cols {
+		head = append(head, safeCell(expandLabel+": "+c))
+	}
+	if err := cw.Write(head); err != nil {
 		return err
 	}
 	ts := func(t *time.Time) string {
@@ -273,14 +318,38 @@ func WriteCSV(w io.Writer, recs []Record) error {
 		}
 		return t.UTC().Format(time.RFC3339Nano)
 	}
-	for _, r := range recs {
+	for i, r := range recs {
 		pd := ""
 		if r.PlannedDurationMs != nil {
 			pd = strconv.FormatInt(*r.PlannedDurationMs, 10)
 		}
-		if err := cw.Write([]string{r.ChannelID, r.Kind, r.Key, r.RecordedAt.UTC().Format(time.RFC3339Nano), r.EventID, r.ChildID, r.Label, r.Asset, r.Source,
-			ts(r.PlannedStart), ts(r.ActualStart), pd, ts(r.ActualEnd), r.Status, r.Reason, r.Mode, r.Operator, r.Action, r.CorrelationID}); err != nil {
-			return err
+		line := []string{r.ChannelID, r.Kind, r.Key, r.RecordedAt.UTC().Format(time.RFC3339Nano), r.EventID, r.ChildID, r.Label, r.Asset, r.Source,
+			ts(r.PlannedStart), ts(r.ActualStart), pd, ts(r.ActualEnd), r.Status, r.Reason, r.Mode, r.Operator, r.Action, r.CorrelationID}
+		values := make([]string, len(keys))
+		var rows []any
+		var table MetaEntry
+		for _, e := range meta[i] {
+			if e.Key == expand && len(e.Columns) > 0 {
+				table = e
+				rows, _ = e.Value.([]any)
+				continue
+			}
+			if at := slices.Index(keys, e.Key); at >= 0 {
+				values[at] = safeCell(cellText(e, e.Value))
+			}
+		}
+		line = append(line, values...)
+		for n := 0; n == 0 || n < len(rows); n++ {
+			cells := make([]string, len(cols))
+			if n < len(rows) {
+				row, _ := rows[n].(map[string]any)
+				for c, name := range cols {
+					cells[c] = safeCell(cellText(table, row[name]))
+				}
+			}
+			if err := cw.Write(append(slices.Clone(line), cells...)); err != nil {
+				return err
+			}
 		}
 	}
 	cw.Flush()

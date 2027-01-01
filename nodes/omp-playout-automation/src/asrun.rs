@@ -197,7 +197,7 @@ impl AsRunTracker {
         self.end(now_ms, if natural { "COMPLETED" } else { "INTERRUPTED" }, &format!("abgelöst durch {cause}"));
         self.seq += 1;
         let planned = info.anchored_start_ms.or(if natural { self.prev_planned_end_ms } else { None });
-        let mut rec = AsRunRecord::blank(format!("p:{}:{}", self.seq, info.event_id), "primary", now_ms);
+        let mut rec = AsRunRecord::blank(format!("p:{now_ms}-{}:{}", self.seq, info.event_id), "primary", now_ms);
         rec.event_id = info.event_id;
         rec.label = info.label;
         rec.asset = info.asset;
@@ -243,7 +243,7 @@ impl AsRunTracker {
     pub fn child(&mut self, now_ms: i64, event_id: &str, child_id: &str, label: &str, status: &str, reason: &str) {
         let started = matches!(status, "FIRED" | "ACTIVE");
         let slot = (event_id.to_string(), child_id.to_string());
-        let current = self.open.as_ref().map(|o| o.rec.key.clone()).unwrap_or_else(|| format!("p:0:{event_id}"));
+        let current = self.open.as_ref().map(|o| o.rec.key.clone()).unwrap_or_else(|| format!("p:{now_ms}-0:{event_id}"));
         let run_key = if started {
             self.child_runs.insert(slot, current.clone());
             current
@@ -276,7 +276,7 @@ impl AsRunTracker {
         }
         self.last_warn.insert(k, now_ms);
         self.seq += 1;
-        let mut rec = AsRunRecord::blank(format!("w:{}:{action}:{event_id}", self.seq), "warning", now_ms);
+        let mut rec = AsRunRecord::blank(format!("w:{now_ms}-{}:{action}:{event_id}", self.seq), "warning", now_ms);
         rec.event_id = event_id.to_string();
         rec.label = label.to_string();
         rec.action = action.to_string();
@@ -378,6 +378,21 @@ mod tests {
         assert_eq!(recs[1].status, "STOPPED");
         assert_eq!(recs[1].reason, "Operator-Stopp");
         assert!(t.open_event_id().is_none());
+    }
+
+    /// Nach einem Neustart beginnt die Zählung neu; die Schlüssel dürfen trotzdem keine alte Zeile überschreiben.
+    #[test]
+    fn keys_stay_unique_across_restarts() {
+        let keys: Vec<String> = [1_000, 2_000]
+            .iter()
+            .map(|now| {
+                let mut t = AsRunTracker::default();
+                t.start(*now, info("a", None, None));
+                t.warning(*now, "x", "a", "l", "d");
+                t.drain(10).iter().map(|r| r.key.clone()).collect::<Vec<_>>().join(" ")
+            })
+            .collect();
+        assert!(keys[0].split(' ').all(|k| !keys[1].contains(k)), "{keys:?}");
     }
 
     #[test]

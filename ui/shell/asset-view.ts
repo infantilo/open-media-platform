@@ -11,6 +11,7 @@
 // Render-Modell: Filterleiste und Modals sind persistent, der 15s-Poll
 // rendert nur Liste und Detailbereich neu — sonst verlöre ein Nutzer
 // mitten im Tippen (Suche, Metadaten-Formular) Fokus und Eingaben.
+import { tableEditor } from "./meta-table.ts";
 import { costCenterSelect, loadCostCenters } from "../kit/cost-center-select.ts";
 import { setRule } from "../kit/validate.ts";
 import { visibleInterval } from "../kit/visible-interval.ts";
@@ -148,7 +149,12 @@ function badge(text: string, cls: string): string {
 }
 
 function fmtValue(v: unknown): string {
-  return typeof v === "string" ? v : JSON.stringify(v);
+  if (typeof v === "string") return v;
+  // Tabellenfeld (z. B. Musikliste): eine Zeile je Eintrag.
+  if (Array.isArray(v) && v.length > 0 && v.every((r) => r && typeof r === "object" && !Array.isArray(r))) {
+    return v.map((r) => Object.entries(r as Record<string, unknown>).map(([k, x]) => `${k}: ${x}`).join(" · ")).join("\n");
+  }
+  return JSON.stringify(v);
 }
 
 // Einmalig je Dokument angelegte <datalist>-Vorschläge für die freien
@@ -1427,7 +1433,7 @@ class AssetView extends HTMLElement {
           ${
         entries.map(([k, v]) => `
             <tr><td style="padding:2px 8px 2px 0;width:30%;color:var(--omp-text-dim);vertical-align:top;">${escapeHtml(k)}</td>
-            <td style="padding:2px 0;word-break:break-word;">${escapeHtml(fmtValue(v))}</td></tr>`).join("")
+            <td style="padding:2px 0;word-break:break-word;white-space:pre-line;">${escapeHtml(fmtValue(v))}</td></tr>`).join("")
       }
         </table>`;
       card.appendChild(sec);
@@ -2332,6 +2338,10 @@ class AssetView extends HTMLElement {
           k.setAttribute("list", `omp-meta-keys-${cat}`);
           const reg = defOf(cat, row.key);
           if (reg) k.title = `${reg.label} (${reg.dataType}${reg.required ? ", " + tt("asset.fields.required") : ""})`;
+          k.addEventListener("change", () => {
+            // Tabellenfelder haben statt der Wertzeile eine eigene Eingabe.
+            if (defOf(cat, k.value)?.dataType === "table" || line.querySelector('[data-role="meta-table"]')) renderCategory(cat, label, sec);
+          });
           k.addEventListener("input", () => {
             row.key = k.value;
             const r = defOf(cat, k.value);
@@ -2354,7 +2364,13 @@ class AssetView extends HTMLElement {
             rows[cat].splice(idx, 1);
             renderCategory(cat, label, sec);
           });
-          line.append(k, v, rm);
+          let value: HTMLElement = v;
+          if (reg?.dataType === "table") {
+            row.json = true;
+            value = tableEditor(reg.enumValues ?? [], row.value, { add: tt("asset.tableAddRow"), remove: tt("asset.tableRemoveRow") }, (text) => (row.value = text));
+            value.setAttribute("data-meta-value", cat);
+          }
+          line.append(k, value, rm);
           sec.appendChild(line);
         });
       };

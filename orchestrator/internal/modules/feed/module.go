@@ -299,6 +299,11 @@ func (h *handlers) replace(kind string, revert bool) http.HandlerFunc {
 			}
 		}
 		target := feed.Target{Kind: kind, Key: r.PathValue("key")}
+		before, err := h.store.DeliveredReplacement(r.Context(), channel, target)
+		if err != nil {
+			failFor(w, err)
+			return
+		}
 		res, err := h.store.Replace(r.Context(), channel, target, repl, h.by(r), r.URL.Query().Get("dryRun") == "true", h.mediaCheck(channel))
 		if err != nil {
 			failFor(w, err)
@@ -316,6 +321,12 @@ func (h *handlers) replace(kind string, revert bool) http.HandlerFunc {
 		}
 		switch {
 		case slices.Contains(locked, block) || (!revert && h.store.Expired(r.Context(), channel, target)):
+			if before != nil {
+				if err := h.store.Restore(r.Context(), channel, target, before); err != nil {
+					failFor(w, err)
+					return
+				}
+			}
 			fail(w, http.StatusConflict, "feed.locked", "the playout automation has already locked this block; nothing changed on air", nil)
 		case revert:
 			res.State = "default"

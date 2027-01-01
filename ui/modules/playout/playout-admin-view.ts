@@ -4,7 +4,7 @@
 import { visibleInterval } from "../../kit/visible-interval.ts";
 import { apiFetch, confirmDialog, dateLocale, t as tt } from "../host.ts";
 import {
-  actualDurationMs, asRunKindText, asRunTone, deviationText, describeSelector, durationText, filterAsRun, groupByCorrelation, linkedChannels, parallelLines, startDeviationMs, statusText, statusTone,
+  actualDurationMs, asRunKindText, asRunTone, deviationText, describeSelector, durationText, filterAsRun, metaText, tableFields, groupByCorrelation, linkedChannels, parallelLines, startDeviationMs, statusText, statusTone,
   type AsRunRow, type TriggerRecord, type TriggerRule,
 } from "./playout-admin-logic.ts";
 import type { AsRunTimeline } from "../asrun-timeline/element.ts";
@@ -19,6 +19,14 @@ interface Channel {
   instanceId?: string;
   workflowId?: string;
   role?: string;
+  config?: Record<string, unknown>;
+}
+
+interface FieldDef {
+  category: string;
+  key: string;
+  label: string;
+  assetType?: string;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""): HTMLElementTagNameMap[K] {
@@ -47,6 +55,10 @@ class PlayoutAdminView extends HTMLElement {
   #asRun: AsRunRow[] = [];
   #asRunChannel = "";
   #asRunKind = "";
+  /** Geöffnete Feldauswahl: angebotene Felder und Auswahl; `null` = zu. */
+  #meta: { defs: FieldDef[]; picked: string[] } | null = null;
+  /** Tabellenfeld, nach dem die CSV in Zeilen aufgeteilt wird. */
+  #asRunExpand = "";
   #asRunView: "table" | "timeline" = "table";
   /** Parallelansicht: verknüpfte (oder von Hand gewählte) Channels neben dem ausgewählten. */
   #asRunParallel = false;
@@ -115,11 +127,81 @@ class PlayoutAdminView extends HTMLElement {
       if (i === 0) this.#asRun = rows;
       else this.#asRunOthers.set(ids[i], rows);
     });
-    if (render) this.#renderAsRunOnly();
+    // Während der Feldauswahl nicht neu zeichnen (Fokus und Häkchen blieben sonst nicht stehen).
+    if (render && !this.#meta) this.#renderAsRunOnly();
+  }
+
+  async #openMeta() {
+    if (this.#meta) {
+      this.#meta = null;
+      this.#renderAsRunOnly();
+      return;
+    }
+    const res = await apiFetch("/api/v1/asset-fields");
+    if (!res.ok) {
+      this.#error = tt("pav.metaFailed", { p0: res.status });
+      this.#render();
+      return;
+    }
+    const { fields } = (await res.json()) as { fields: FieldDef[] };
+    const config = this.#channels.find((c) => c.id === this.#asRunChannel)?.config;
+    this.#meta = { defs: fields, picked: [...((config?.asrunFields as string[] | undefined) ?? [])] };
+    this.#renderAsRunOnly();
+  }
+
+  async #saveMeta() {
+    const url = `/api/v1/playout/channels/${encodeURIComponent(this.#asRunChannel)}`;
+    const cur = await apiFetch(url);
+    if (!cur.ok || !this.#meta) {
+      this.#error = tt("pav.metaFailed", { p0: cur.status });
+      this.#render();
+      return;
+    }
+    const ch = (await cur.json()) as Channel;
+    const body = { name: ch.name, timezone: ch.timezone, group: ch.group, instanceId: ch.instanceId, workflowId: ch.workflowId, role: ch.role, config: { ...ch.config, asrunFields: this.#meta.picked } };
+    const res = await apiFetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!res.ok) {
+      this.#error = tt("pav.metaFailed", { p0: `${res.status} ${(await res.text()).trim()}` });
+      this.#render();
+      return;
+    }
+    const saved = (await res.json()) as Channel;
+    this.#channels = this.#channels.map((c) => (c.id === saved.id ? saved : c));
+    this.#meta = null;
+    this.#error = "";
+    this.#renderAsRunOnly();
+  }
+
+  #metaPanel(meta: { defs: FieldDef[]; picked: string[] }): HTMLElement {
+    const box = el("div", "border:1px solid var(--omp-border,#444);padding:8px 10px;margin-bottom:8px;font-size:12px;max-width:900px;");
+    box.dataset.role = "as-run-fields";
+    box.append(el("div", "color:var(--omp-text-dim);margin-bottom:6px;", tt("pav.metaHint")));
+    const list = el("div", "display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:2px 12px;");
+    const seen = new Set<string>();
+    for (const d of meta.defs) {
+      const key = `${d.category}.${d.key}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const l = el("label", "display:flex;gap:4px;align-items:center;cursor:pointer;");
+      const c = el("input");
+      c.type = "checkbox";
+      c.value = key;
+      c.checked = meta.picked.includes(key);
+      c.addEventListener("change", () => {
+        meta.picked = c.checked ? [...meta.picked, key] : meta.picked.filter((k) => k !== key);
+      });
+      l.append(c, `${d.label} (${key})`);
+      list.append(l);
+    }
+    const save = el("button", "padding:3px 10px;margin-top:8px;", tt("pav.metaSave"));
+    save.dataset.role = "as-run-fields-save";
+    save.addEventListener("click", () => void this.#saveMeta());
+    box.append(list, save);
+    return box;
   }
 
   async #downloadAsRunCsv() {
-    const res = await apiFetch(`/api/v1/playout/channels/${encodeURIComponent(this.#asRunChannel)}/as-run?format=csv&limit=100000`);
+    const res = await apiFetch(`/api/v1/playout/channels/${encodeURIComponent(this.#asRunChannel)}/as-run?format=csv&limit=100000${this.#asRunExpand ? `&expand=${encodeURIComponent(this.#asRunExpand)}` : ""}`);
     if (!res.ok) {
       this.#error = tt("misc.csvFailed", { p0: res.status });
       this.#render();
@@ -247,6 +329,8 @@ class PlayoutAdminView extends HTMLElement {
       this.#asRun = [];
       this.#asRunPicked = null;
       this.#asRunOthers.clear();
+      this.#meta = null;
+      this.#asRunExpand = "";
       void this.#loadAsRun();
     });
     const kind = el("select", "padding:3px 6px;");
@@ -280,8 +364,27 @@ class PlayoutAdminView extends HTMLElement {
       void this.#loadAsRun();
     });
     par.append(on, tt("pav.asrunParallel"));
-    bar.append(ch, kind, view, csv, par);
+    const fields = el("button", "padding:3px 10px;", tt("pav.metaButton"));
+    fields.dataset.role = "as-run-fields-open";
+    fields.addEventListener("click", () => void this.#openMeta());
+    bar.append(ch, kind, view, csv);
+    const tables = tableFields(this.#asRun);
+    if (tables.length > 0) {
+      const split = el("select", "padding:3px 6px;");
+      split.dataset.role = "as-run-expand";
+      split.title = tt("pav.metaExpandHint");
+      for (const [v, l] of [["", tt("pav.metaExpandNone")], ...tables.map((m) => [m.key, tt("pav.metaExpandBy", { p0: m.label })])]) {
+        const o = el("option", "", l);
+        o.value = v;
+        split.append(o);
+      }
+      split.value = this.#asRunExpand;
+      split.addEventListener("change", () => (this.#asRunExpand = split.value));
+      bar.append(split);
+    }
+    bar.append(fields, par);
     box.append(bar);
+    if (this.#meta) box.append(this.#metaPanel(this.#meta));
     const others = this.#others();
     if (this.#asRunParallel) {
       const pick = el("div", "display:flex;gap:12px;align-items:center;margin-bottom:6px;flex-wrap:wrap;font-size:12px;");
@@ -348,6 +451,15 @@ class PlayoutAdminView extends HTMLElement {
       last.append(look);
       tr.append(last);
       t.append(tr);
+      const meta = r.detail?.metadata ?? [];
+      if (meta.length > 0) {
+        const line = el("tr");
+        line.dataset.role = "as-run-meta";
+        const td = el("td", "padding:0 12px 4px 0;color:var(--omp-text-dim);", meta.map((m) => `${m.label}: ${metaText(m)}`).join("  ·  "));
+        line.append(el("td"), td);
+        td.colSpan = 7;
+        t.append(line);
+      }
     }
     box.append(t);
   }

@@ -270,7 +270,7 @@ export interface MetaFieldDef {
   key: string;
   label: string;
   description?: string;
-  dataType: "text" | "longtext" | "integer" | "number" | "boolean" | "date" | "datetime" | "enum" | "url";
+  dataType: "text" | "longtext" | "integer" | "number" | "boolean" | "date" | "datetime" | "enum" | "url" | "table";
   required?: boolean;
   multiple?: boolean;
   enumValues?: string[];
@@ -312,7 +312,9 @@ export function coerceMetadata(metadata: AssetMetadata, defs: MetaFieldDef[]): A
         next[k] = v;
         continue;
       }
-      if (def.multiple) {
+      if (def.dataType === "table") {
+        next[k] = v;
+      } else if (def.multiple) {
         const items = Array.isArray(v) ? v : [v];
         next[k] = items.map((x) => coerceScalar(def, x));
       } else {

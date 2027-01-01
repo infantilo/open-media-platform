@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -24,11 +25,12 @@ const (
 	FieldDateTime = "datetime" // RFC 3339
 	FieldEnum     = "enum"     // einer der EnumValues
 	FieldURL      = "url"
+	FieldTable    = "table" // Liste von Zeilen; die Spaltennamen stehen in EnumValues
 )
 
 var fieldDataTypes = map[string]bool{
 	FieldText: true, FieldLongText: true, FieldInteger: true, FieldNumber: true,
-	FieldBoolean: true, FieldDate: true, FieldDateTime: true, FieldEnum: true, FieldURL: true,
+	FieldBoolean: true, FieldDate: true, FieldDateTime: true, FieldEnum: true, FieldURL: true, FieldTable: true,
 }
 
 // MetadataCategories sind die sechs Blöcke von Metadata (B6).
@@ -110,7 +112,16 @@ func (f *Field) Normalize() error {
 	if f.DataType == FieldEnum && len(f.EnumValues) == 0 {
 		return fmt.Errorf("%w: enum field needs enumValues", ErrValidation)
 	}
-	if f.DataType != FieldEnum {
+	if f.DataType == FieldTable {
+		if len(f.EnumValues) == 0 {
+			return fmt.Errorf("%w: table field needs column names (enumValues)", ErrValidation)
+		}
+		if f.EBUCoreTarget != "" {
+			return fmt.Errorf("%w: table field has no ebucoreTarget", ErrValidation)
+		}
+		f.Multiple = false
+	}
+	if f.DataType != FieldEnum && f.DataType != FieldTable {
 		f.EnumValues = nil
 	}
 	if f.EBUCoreTarget != "" {
@@ -282,6 +293,12 @@ func ValidateMetadata(fields []Field, m Metadata) []string {
 			}
 			continue
 		}
+		if f.DataType == FieldTable {
+			if msg := checkTable(f, v); msg != "" {
+				problems = append(problems, fmt.Sprintf("%s.%s (%s): %s", f.Category, f.Key, f.Label, msg))
+			}
+			continue
+		}
 		items := []any{v}
 		if arr, ok := v.([]any); ok {
 			if !f.Multiple {
@@ -301,6 +318,30 @@ func ValidateMetadata(fields []Field, m Metadata) []string {
 		}
 	}
 	return problems
+}
+
+func checkTable(f Field, v any) string {
+	rows, ok := v.([]any)
+	if !ok {
+		return "Liste von Zeilen erwartet"
+	}
+	for _, it := range rows {
+		row, ok := it.(map[string]any)
+		if !ok {
+			return "jede Zeile muss Spaltenwerte enthalten"
+		}
+		for col, cell := range row {
+			if !slices.Contains(f.EnumValues, col) {
+				return fmt.Sprintf("unbekannte Spalte %q", col)
+			}
+			switch cell.(type) {
+			case nil, string, float64, bool:
+			default:
+				return fmt.Sprintf("Spalte %q: einfacher Wert erwartet", col)
+			}
+		}
+	}
+	return ""
 }
 
 func isEmpty(v any) bool {
@@ -359,4 +400,26 @@ func checkValue(f Field, v any) string {
 		return "Wert nicht in der Auswahlliste"
 	}
 	return ""
+}
+
+// Value liefert den Wert eines Felds (nil = nicht gesetzt).
+func (m Metadata) Value(category, key string) any { return m.block(category)[key] }
+
+// AssetByFile findet das Asset zu einem Dateinamen (relativ zum Medienordner, wie ihn Playout und Carts führen).
+// Nur ein eindeutiger Treffer zählt; sonst leer.
+func (s *Store) AssetByFile(name string) (string, error) {
+	if name == "" {
+		return "", nil
+	}
+	var id string
+	var n int
+	err := s.db.QueryRowContext(context.Background(), `
+		SELECT COALESCE(min(a.id), ''), count(DISTINCT a.id) FROM representations r
+		JOIN asset_versions v ON v.id = r.asset_version_id JOIN assets a ON a.id = v.asset_id
+		WHERE a.status <> 'deleted' AND r.storage_provider = 'filesystem'
+		  AND (r.uri = $1 OR right(r.uri, length($1) + 1) = '/' || $1)`, name).Scan(&id, &n)
+	if err != nil || n != 1 {
+		return "", err
+	}
+	return id, nil
 }

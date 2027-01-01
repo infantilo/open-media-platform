@@ -36,7 +36,7 @@ func (f *fakeAsRun) List(_ context.Context, _ asrun.Filter) ([]asrun.Record, err
 func TestPostAsRunNeedsChannelAccessAndStoresRecords(t *testing.T) {
 	svc := &fakePlayout{ch: playout.Channel{ID: "ch1", Name: "National", Instance: "inst-1"}}
 	st := &fakeAsRun{}
-	h := handlePostAsRun(st, svc, fakeVerbs{operate: map[string]bool{"bob": true}}, nil)
+	h := handlePostAsRun(st, svc, fakeVerbs{operate: map[string]bool{"bob": true}}, nil, nil)
 	body := `{"records":[{"key":"e1#1","kind":"primary","status":"RUNNING"}]}`
 	w := httptest.NewRecorder()
 	h(w, playoutReq("POST", "/x", body, "inst-1"))

@@ -112,6 +112,33 @@ export interface AsRunRow {
   operator?: string;
   action?: string;
   correlationId?: string;
+  detail?: { metadata?: AsRunMeta[] };
+}
+
+/** Beim Sendestart festgehaltenes Asset-Feld (Kapitel 196). */
+export interface AsRunMeta {
+  key: string;
+  label: string;
+  columns?: string[];
+  value: unknown;
+}
+
+export function metaText(m: AsRunMeta): string {
+  const one = (v: unknown): string => {
+    if (v && typeof v === "object" && !Array.isArray(v)) {
+      const row = v as Record<string, unknown>;
+      return (m.columns ?? Object.keys(row)).map((c) => row[c]).filter((x) => x !== undefined && x !== null && x !== "").join(", ");
+    }
+    return String(v);
+  };
+  return Array.isArray(m.value) ? m.value.map(one).join(m.columns ? " | " : "; ") : one(m.value);
+}
+
+/** Tabellenfelder, die in den Zeilen vorkommen — für die CSV-Aufteilung (eine Zeile je Musiktitel). */
+export function tableFields(rows: AsRunRow[]): AsRunMeta[] {
+  const found = new Map<string, AsRunMeta>();
+  for (const r of rows) for (const m of r.detail?.metadata ?? []) if (m.columns?.length) found.set(m.key, m);
+  return [...found.values()];
 }
 
 const KIND_TEXT: Record<string, string> = {

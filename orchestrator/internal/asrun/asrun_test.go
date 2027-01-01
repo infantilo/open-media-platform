@@ -54,6 +54,9 @@ func TestUpsertIsIdempotentAndUpdatesRunningToFinal(t *testing.T) {
 
 func TestListFiltersAndCSV(t *testing.T) {
 	db := dbtest.Open(t)
+	if _, err := db.Exec(`DELETE FROM playout_asrun`); err != nil { // Prune zählt über alle Kanäle
+		t.Fatal(err)
+	}
 	s := NewStore(db, nil)
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -75,7 +78,7 @@ func TestListFiltersAndCSV(t *testing.T) {
 	}
 	all, _ := s.List(ctx, Filter{ChannelID: "chan-asrun-2"})
 	var buf bytes.Buffer
-	if err := WriteCSV(&buf, all); err != nil {
+	if err := WriteCSV(&buf, all, ""); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(buf.String(), `"A, mit Komma"`) || strings.Count(buf.String(), "\n") != 4 {

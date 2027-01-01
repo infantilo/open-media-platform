@@ -94,8 +94,39 @@ func TestReplace(t *testing.T) {
 	if keys() != base || !s.Expired(ctx, "ch", block) {
 		t.Error("nach Sperre nicht die Grundliste")
 	}
+	// Ein zu später Tausch (oder eine zu späte Rücknahme) ändert nichts am zugestellten Ersatz.
+	if _, err := s.Replace(ctx, "ch", block, repl(3, 60_000), "x", false, nil); err != nil {
+		t.Fatal(err)
+	}
+	st, err := s.State(ctx, "ch")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delivered(ctx, "ch", st.Seq); err != nil {
+		t.Fatal(err)
+	}
+	for _, late := range []*Replacement{repl(4, 59_800), nil} {
+		before, err := s.DeliveredReplacement(ctx, "ch", block)
+		if err != nil || before == nil {
+			t.Fatalf("zugestellt: %v %v", before, err)
+		}
+		if _, err := s.Replace(ctx, "ch", block, late, "x", false, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Restore(ctx, "ch", block, before); err != nil {
+			t.Fatal(err)
+		}
+		var rev int64
+		if err := database.QueryRow(`SELECT revision FROM feed_replacements WHERE channel_id='ch' AND target='W' AND state='active'`).Scan(&rev); err != nil || rev != 3 {
+			t.Fatalf("Stand nach Spätversuch: Revision %d %v", rev, err)
+		}
+		st, _ = s.State(ctx, "ch")
+		if err := s.Delivered(ctx, "ch", st.Seq); err != nil {
+			t.Fatal(err)
+		}
+	}
 	// Zurücknehmen und Frist: eine Millisekunde vorher geht, eine danach nicht.
-	if _, err := s.Replace(ctx, "ch", block, repl(2, 60_000), "x", false, nil); err != nil {
+	if _, err := s.Replace(ctx, "ch", block, repl(5, 60_000), "x", false, nil); err != nil {
 		t.Fatal(err)
 	}
 	now = start.Add(40*time.Second + time.Millisecond)

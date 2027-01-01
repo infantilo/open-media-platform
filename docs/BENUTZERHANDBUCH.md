@@ -1350,8 +1350,8 @@ Versionen und technischen Dateien (Representations):
 - **Metadatenfelder (Typ, Pflicht, Auswahlliste):** Der Knopf **„Felder…"** öffnet die Feldverwaltung. Dort stehen die
   mitgelieferten Felder (Alternativtitel, Schlagworte, Sprache, Genre, Urheber, Mitwirkende, Herausgeber, Inhaltsangabe,
   externe Kennung) und die selbst angelegten. Ein Administrator legt neue Felder ohne Neustart an: Kategorie, Schlüssel,
-  Beschriftung, **Datentyp** (Text, langer Text, Ganzzahl, Zahl, Ja/Nein, Datum, Zeitpunkt, Auswahl, URL), optional
-  Auswahlwerte, **Pflicht**, **Mehrfachwerte**, Geltung für einen Asset-Typ oder alle, und das **EBUCore-Ziel**. Beim
+  Beschriftung, **Datentyp** (Text, langer Text, Ganzzahl, Zahl, Ja/Nein, Datum, Zeitpunkt, Auswahl, URL, **Tabelle**), optional
+  Auswahlwerte (bei *Tabelle*: die Spaltennamen, z. B. „Titel, Komponist, Interpret, Dauer“ für eine Musikliste), **Pflicht**, **Mehrfachwerte**, Geltung für einen Asset-Typ oder alle, und das **EBUCore-Ziel**. Beim
   Speichern der Metadaten prüft der Server die Werte registrierter Felder (falscher Typ, Wert außerhalb der Auswahlliste,
   fehlendes Pflichtfeld); die Meldung nennt jedes Feld. Schlüssel ohne Eintrag bleiben als **freie Felder** erlaubt und
   werden nicht geprüft. Im Bearbeiten-Formular schlägt die Schlüssel-Eingabe die registrierten Felder vor und wandelt
@@ -1661,6 +1661,15 @@ Kommt der Ablauf aus einer **Fremdliste**, kennt der Parallelkanal nur die Zeite
 7. **Senden:** TAKE nur in ORF2. ORF2E läuft mit; *Am Ausgang* zeigt, ob Hauptprogramm oder Ersatz läuft.
 
 Zum Ausprobieren legt `python3 tools/orf2e-demo/setup.py --start` diesen Aufbau mit Testclips an (Workflow „Demo ORF2 / ORF2E“): Magazin, ein Spielfilm ohne Europa-Rechte (markiert, in ORF2E kommt die Tafel), Sport. Der Aufbau braucht zwölf Nodes; auf kleinen Rechnern nach dem Test stoppen.
+
+**Metadaten des Clips im As-Run (Regie, Musikliste für AKM …).**
+
+1. Unter **Assets → Felder…** die gewünschten Felder anlegen, z. B. „Regie“ (Text) und „Musikliste“ (Datentyp *Tabelle* mit den Spalten Titel, Komponist, Verlag, Dauer). Am Asset trägt man sie über *Bearbeiten* ein; Tabellen haben je Eintrag eine Zeile (*Zeile hinzufügen*).
+2. Unter **Admin → Playout → As-Run** den Channel wählen, **Metadaten …** öffnen, die Felder ankreuzen und *Auswahl speichern*. Die Auswahl gilt je Channel.
+3. Ab dem nächsten Start hält jeder gesendete Clip (auch ein Cart) die Werte fest, so wie sie **zum Sendezeitpunkt** am Asset stehen. Spätere Änderungen am Asset ändern den Ausstrahlungsnachweis nicht; frühere Einträge werden nicht nachgefüllt.
+4. **CSV exportieren** gibt je Feld eine Spalte aus. Bei Tabellen kann man neben dem Knopf wählen, dass es **je Tabellenzeile eine CSV-Zeile** gibt (z. B. je Musiktitel eine Meldezeile).
+
+Das Asset wird über den Asset-Bezug des Events gefunden, sonst über den Dateinamen, wenn genau ein Asset diese Datei hat; andernfalls bleibt der Eintrag ohne Metadaten. Gilt für den Fernseh-As-Run, nicht für das Radio-Protokoll.
 
 **Haupt- und Nebenchannel im As-Run nebeneinander.** Unter *Admin → Playout → As-Run* den Haken **Verknüpfte Channels parallel** setzen. Vorgewählt sind die Channels desselben Workflows und jene, die über eine Trigger-Regel verbunden sind; weitere wählt man dazu. Die Tabelle zeigt je Channel eine Spalte (Gleichzeitiges in einer Zeile, Klick auf den Eintrag öffnet den Rückblick), die **Timeline** je Channel eine Zeilengruppe auf gemeinsamer Zeitachse. *CSV exportieren* bleibt beim oben ausgewählten Channel.
 
@@ -4034,7 +4043,7 @@ Die Gruppennamen und die Zuordnung „komplett“ stehen in **Admin → Audio-Au
 Wenn der Sendeweg wissen muss, wo ein Werbeblock beginnt und endet, leitet die Playout-Automation die Marker aus der Playlist ab.
 
 1. **Events klassifizieren:** Im Event-Editor (Reiter Allgemein) bei **Werbe-Klasse** *Spot (commercial)* oder *Promo* wählen — aufeinanderfolgende Spots/Promos bilden **einen Block**. Mit *Block-Anfang* / *Block-Ende* legst du Grenzen ausdrücklich fest; ein Event ohne Klasse beendet den Block. In der Playlist sind Block-Events am rechten Rand orange markiert; der Hinweistext nennt Position und Gesamtdauer (z. B. „Werbeblock 2/3 · 00:00:30:00“).
-2. **SCTE-Node starten:** Instanz *SCTE-35 Generator* anlegen. Unter **Admin → Einstellungen → omp-scte35** wählst du die Ausgabe: *SCTE 104 als ANC-Flow* (erscheint als NMOS-Sender „… ANC (SCTE 104)“ und lässt sich wie ein Videosignal verbinden, die Bildrate muss zum Video passen), *Transportstrom-Ziel* (`udp://host:port` oder `srt://…`) und/oder ein UDP-Ziel für den rohen Abschnitt.
+2. **SCTE-Node starten:** den *SCTE-35 Generator* als Rolle in **denselben Workflow** wie die Playout-Automation aufnehmen (die Automation darf nur Nodes ihres Workflows steuern; sonst melden die Marker „403“). Unter **Admin → Einstellungen → omp-scte35** wählst du die Ausgabe: *SCTE 104 als ANC-Flow* (erscheint als NMOS-Sender „… ANC (SCTE 104)“ und lässt sich wie ein Videosignal verbinden, die Bildrate muss zum Video passen), *Transportstrom-Ziel* (`udp://host:port` oder `srt://…`) und/oder ein UDP-Ziel für den rohen Abschnitt.
 3. **Kennzeichnung einschalten:** Im Panel der Playout-Automation den Bereich **Werbeblöcke (SCTE)** öffnen, *Werbeblöcke automatisch kennzeichnen* anhaken, den SCTE-Node wählen und den **Vorlauf** einstellen (Standard 4000 ms, mindestens 1000 ms). Standard ist *aus*.
 
 **Was gesendet wird:** Das Event **vor** dem Block sendet das *Out* (mit Gesamtdauer und Auto-Return) um den Vorlauf vor dem Schnitt, das **letzte Block-Event** das *In* um den Vorlauf vor dem Ende. Beginnt der Block ohne Vorgänger (erstes Event, Sprung), kommt das *Out* sofort. Wird ein laufender Block verlassen (Skip, Take, Stop), nimmt die Automation ihn zurück. Bei eingeschalteter Kennzeichnung schneidet jedes Event genau an seinem nominalen Ende (kein Taktverzug). Die Marker erscheinen als Child Events `ad-pre-…`, `ad-out-…`, `ad-in-…`, `ad-close-…` und im Verlauf des SCTE-Nodes. Zum Ausprobieren kann man am SCTE-Node die Methoden `splice.out` / `splice.in` direkt aufrufen.

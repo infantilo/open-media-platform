@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/asrun"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/asset"
 )
 
 // As-Run-Protokoll der Playout-Automation (Kapitel 27 / P10, Spec §117–119).
@@ -36,11 +38,59 @@ func writeAsRunError(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if errors.Is(err, asrun.ErrCursorExpired) {
+		http.Error(w, err.Error(), http.StatusGone)
+		return
+	}
 	http.Error(w, err.Error(), http.StatusInternalServerError)
 }
 
+// AssetMetadata liefert Feldregister und Metadaten eines Assets für den Schnappschuss im As-Run.
+type AssetMetadata interface {
+	GetAsset(id string) (asset.Asset, error)
+	ListFields(assetType string) ([]asset.Field, error)
+	AssetByFile(name string) (string, error)
+}
+
+// addMetadata hält an Sendungszeilen die je Kanal gewählten Felder fest. Fehler verhindern das Protokoll nie.
+func addMetadata(assets AssetMetadata, config json.RawMessage, recs []asrun.Record) {
+	selected := asrun.SelectedFields(config)
+	if assets == nil || len(selected) == 0 {
+		return
+	}
+	for i := range recs {
+		r := &recs[i]
+		if r.Kind != asrun.KindPrimary {
+			continue
+		}
+		// Carts und von Hand eingetragene Dateien tragen keine Asset-Verknüpfung: über den Dateinamen zuordnen.
+		if r.Asset == "" {
+			id, err := assets.AssetByFile(r.Source)
+			if err != nil {
+				slog.Warn("as-run: Asset zur Datei nicht lesbar", "file", r.Source, "error", err)
+			}
+			if id == "" {
+				continue
+			}
+			r.Asset = id
+		}
+		a, err := assets.GetAsset(r.Asset)
+		if err != nil {
+			slog.Warn("as-run: Metadaten nicht lesbar", "asset", r.Asset, "error", err)
+			continue
+		}
+		fields, err := assets.ListFields(a.Type)
+		if err != nil {
+			slog.Warn("as-run: Feldregister nicht lesbar", "error", err)
+		}
+		if entries := asrun.Snapshot(selected, fields, a.Metadata); len(entries) > 0 {
+			r.Detail = asrun.WithMetadata(r.Detail, entries)
+		}
+	}
+}
+
 // handlePostAsRun: POST /api/v1/playout/channels/{id}/as-run  {"records":[…]}
-func handlePostAsRun(store AsRunStore, svc PlayoutService, az verbChecker, roles InstanceRoleResolver) http.HandlerFunc {
+func handlePostAsRun(store AsRunStore, svc PlayoutService, az verbChecker, roles InstanceRoleResolver, assets AssetMetadata) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ch, ok := channelAccess(svc, az, roles, w, r)
 		if !ok {
@@ -52,6 +102,9 @@ func handlePostAsRun(store AsRunStore, svc PlayoutService, az verbChecker, roles
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&body); err != nil {
 			http.Error(w, "invalid JSON body", http.StatusBadRequest)
 			return
+		}
+		if len(body.Records) <= asrun.MaxBatch {
+			addMetadata(assets, ch.Config, body.Records)
 		}
 		if err := store.Upsert(r.Context(), ch.ID, body.Records); err != nil {
 			writeAsRunError(w, err)
@@ -127,7 +180,7 @@ func handleGetAsRun(store AsRunStore, svc PlayoutService) http.HandlerFunc {
 		if q.Get("format") == "csv" {
 			w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 			w.Header().Set("Content-Disposition", `attachment; filename="as-run-`+ch.ID+`.csv"`)
-			_ = asrun.WriteCSV(w, recs)
+			_ = asrun.WriteCSV(w, recs, q.Get("expand"))
 			return
 		}
 		writeJSON(w, http.StatusOK, recs)

@@ -106,3 +106,23 @@ func TestValidateMetadata(t *testing.T) {
 		t.Errorf("want one required-field problem, got %v", missing)
 	}
 }
+
+func TestTableFieldValidation(t *testing.T) {
+	f := Field{Category: "custom", Key: "musik", Label: "Musik", DataType: FieldTable, EnumValues: []string{"Titel"}}
+	if err := f.Normalize(); err != nil {
+		t.Fatal(err)
+	}
+	ok := Metadata{Custom: map[string]any{"musik": []any{map[string]any{"Titel": "A"}}}}
+	if p := ValidateMetadata([]Field{f}, ok); p != nil {
+		t.Fatal(p)
+	}
+	for _, bad := range []any{"A", []any{"A"}, []any{map[string]any{"Fremd": "x"}}, []any{map[string]any{"Titel": []any{}}}} {
+		if p := ValidateMetadata([]Field{f}, Metadata{Custom: map[string]any{"musik": bad}}); len(p) != 1 {
+			t.Errorf("%v: %v", bad, p)
+		}
+	}
+	empty := Field{Category: "custom", Key: "x", Label: "X", DataType: FieldTable}
+	if empty.Normalize() == nil {
+		t.Error("Tabelle ohne Spalten angenommen")
+	}
+}

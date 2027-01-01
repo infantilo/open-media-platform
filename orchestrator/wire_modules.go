@@ -66,6 +66,7 @@ func (a *app) startModuleServices() {
 		Authz: authzStore, Roles: workflowSvc, Preflight: preflightSvc, Launcher: launcherSvc, NodeValues: nodeOptionStore,
 		Nodes:   store,
 		Release: reviewmod.NewStore(database),
+		Assets:  a.assetStore,
 		NodeParam: func(ctx context.Context, ch playout.Channel, name string) (json.RawMessage, error) {
 			b, code, err := channelCall(ctx, ch, http.MethodGet, "/params/"+name, nil)
 			if err != nil {
