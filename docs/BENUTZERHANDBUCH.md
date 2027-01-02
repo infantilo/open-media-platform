@@ -3929,6 +3929,20 @@ die im Bedienfeld einzustellen sind (Bodenlinie, Monitorflächen, Rand 20 %). `-
 Güte, `--camera` wählt einzelne Kameras. Die Bilder gelten für den Standort der Blender-Kamera: Schwenk und Zoom im Rand gehen,
 echte Kamerafahrten nicht. Ein Beispielset baut `blender -b -P …/blender/demo_set.py -- demo.blend`.
 
+**Echter Ort als Studio (Gaussian Splatting, erste Stufe).** Aus einer Splat-Datei (`.ply`, wie sie Aufnahmeprogramme für
+Gaussian Splatting ausgeben) rechnet ein Werkzeug auf der CPU Hintergrund und Vordergrund für **einen Kamerastandort**:
+
+```
+cargo run --release -p omp-virtual-studio --example splatset -- raum.ply out=…/data/media/studio name=raum split=3.9
+```
+
+(aus dem Ordner `nodes/`; braucht `ffmpeg`). `eye=x,y,z` ist der Kameraort, `target=x,y,z` der Blickpunkt, `fov` der
+Öffnungswinkel; was näher als `split` an der Kamera liegt, kommt vor die Person. Liegt die Szene auf dem Kopf, `up=0,1,0`.
+Die ausgegebene Meldung nennt Mitte und Größe der Szene als Anhalt. Schwenk und Zoom im Rand gehen wie bei Bildern, eine
+echte Kamerafahrt noch nicht; Lücken der Aufnahme bleiben schwarz. Zum Ausprobieren ohne eigene Aufnahme erzeugt
+`python3 docs/examples/virtual-studio/splat-demo.py demo.ply` einen künstlichen Raum (`eye=0,0,0 target=0,0,4 fov=62
+split=3.9`). Im Bedienfeld dann Kulisse **leer**, bei grünen Flächen Monitorflächen → **Grün**. Ein Editor dafür folgt.
+
 `demo-inhalt-stadion.png` und `demo-inhalt-wetterkarte.png` sind Beispielbilder für die Videowand. Mit **Speichern** unter
 „Voreinstellungen“ lässt sich jeder Stand unter einem Namen ablegen.
 

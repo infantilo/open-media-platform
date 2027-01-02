@@ -13,5 +13,6 @@ pub mod rows;
 pub mod scene;
 pub mod screen;
 pub mod settings;
+pub mod splat;
 pub mod tflite;
 pub mod track;

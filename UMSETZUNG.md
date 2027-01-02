@@ -9010,3 +9010,34 @@ Er verlangt während des Renderns jetzt eine Antwort aus dem Bildtakt (`requestA
 Ursache des Stillstands ungeklärt; am einzelnen Node nicht nachstellbar, die Erkennung selbst daher nicht live geprüft.
 
 Stand von `omp-ograf` vor diesem Kapitel: Git-Marke `ograf-vor-umbau-2027-01-01` (`1abea645`).
+
+## Kapitel 198 — Virtuelles Studio Stufe 2: 3D-Sets aus Gaussian Splats und glTF (Plan 02.01.2027)
+
+Auftrag: echte Orte leicht als Studio abbilden (mit Editor), broadcast-tauglich, mit Grafikkarte falls vorhanden, sonst auf
+der CPU. glTF-Sets mit eingebackenem Licht bleiben Teil der Stufe.
+
+**Grundsatz.** Eine 3D-Quelle liefert für eine Kamerastellung die vorhandenen Bildebenen (Hintergrund, Vordergrund, mit
+Rand). Der laufende Bildweg bleibt unverändert.
+- Fester Standort (Hand, Pendeln, Person folgen): einmal rechnen, je Bild keine Zusatzlast; Schwenk und Zoom wie bisher in 2D.
+- Bewegte, verfolgte Kamera: je Bild neu nur mit Grafikkarte (`wgpu`). Ohne Karte oder wenn sie nicht nachkommt bleibt die
+  feste Ebene mit 2D-Nachführung; nie ein ausgelassenes Bild, der genutzte Weg steht im Status.
+
+**Messung (02.01.2027, i5-8250U ohne nutzbare Grafikkarte, Wegwerf-Prototyp, Dreiecke mit Textur, AVX2):** rund 100 000
+Dreiecke 720p: Median 56 ms (1 Thread), 31 ms (2), 95 % 60–80 ms; 1080p 55–95 ms. Reicht ohne Karte nicht für eine dauernd
+bewegte Kamera. Splats sind noch teurer.
+
+**Lizenzen.** Training: Brush oder gsplat (beide Apache 2.0). Nicht verwenden: ursprünglicher 3DGS-Code (nur Forschung),
+OpenSplat (AGPL). COLMAP (Kamerapositionen) vor Einbau selbst prüfen.
+
+**Schritte.**
+- 198.1 Splat-Datei (`.ply`) lesen, auf der CPU als Standbild-Ebenen rechnen, Werkzeug `splatset`.
+- 198.2 Editor im Bedienfeld: hochladen, Ansicht drehen, Kamera, Boden/Standort der Person, Zuschnitt, Monitorfläche,
+  Vorder-/Hintergrundtrennung nach dem Standort; speichern als Set.
+- 198.3 glTF 2.0 als zweite Quelle derselben Schnittstelle.
+- 198.4 Live-Weg mit `wgpu` (Splats und Dreiecke), Rückfall wie oben. Abnahme nur auf Hardware mit Grafikkarte möglich.
+- 198.5 Aufnahme → Splat als Auftrag auf einem Rechner mit Grafikkarte (Video, Kamerapositionen, Training).
+
+Bis 198.5 entsteht die Splat-Datei mit einem fremden Aufnahmeprogramm.
+
+**Stand 198.1 (02.01.2027):** `splat.rs`, Werkzeug `splatset`, 3 Tests; ein künstlicher Raum (168 000 Splats, 1536×864)
+wird auf vier Threads in 0,6 s gerechnet. Nicht geprüft: echte Aufnahme (Dichte, Dateigröße, Ausrichtung), `.spz`.
