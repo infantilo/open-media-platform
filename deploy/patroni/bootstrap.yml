@@ -13,10 +13,12 @@ bootstrap:
   dcs:
     # Entwicklungs-VM mit langsamen Platten-Syncs: etcd antwortet gelegentlich erst nach Sekunden. ttl/retry_timeout sind großzügig,
     # damit eine kurze etcd-Verzögerung nicht zum Verlust der Leader-Sperre und zur Neu-Beförderung führt (Bedingung:
-    # loop_wait + 2 * retry_timeout <= ttl). Ein echter Leader-Ausfall wird dadurch erst nach bis zu 60 s erkannt.
-    ttl: 60
+    # loop_wait + 2 * retry_timeout <= ttl). Ein echter Leader-Ausfall wird dadurch erst nach bis zu 120 s erkannt.
+    # failsafe_mode: ist nur etcd nicht erreichbar, bleibt der Leader. Bestehende Cluster: Makefile (PATRONI_TIMEOUTS).
+    ttl: 120
     loop_wait: 10
-    retry_timeout: 20
+    retry_timeout: 40
+    failsafe_mode: true
     maximum_lag_on_failover: 1048576
     postgresql:
       use_pg_rewind: true

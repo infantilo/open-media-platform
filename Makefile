@@ -309,6 +309,11 @@ up:
 # (Normalfall nach dem ersten `make up`) entfällt das: jeder Knoten kennt
 # seine Rolle bereits aus eigenem Datenverzeichnis + etcd, `podman start`
 # in beliebiger Reihenfolge reicht.
+# Dev-Cluster auf einem Rechner: lange Platten-/Speicherhänger (etcd fdatasync bis 15 s gemessen) sollen Postgres nicht
+# ausfallen lassen. Bedingung: loop_wait + 2 * retry_timeout <= ttl. Preis: ein echter Leader-Ausfall fällt erst nach bis zu
+# 120 s auf. Gleiche Werte in deploy/patroni/bootstrap.yml.
+PATRONI_TIMEOUTS := -s ttl=120 -s loop_wait=10 -s retry_timeout=40 -s failsafe_mode=true
+
 postgres-up:
 	@podman image exists localhost/omp-patroni:latest || \
 		podman build -t localhost/omp-patroni:latest -f deploy/patroni/Dockerfile deploy/patroni
@@ -325,7 +330,7 @@ postgres-up:
 				-v omp-etcd-$$n-data:/etcd-data \
 				$(call img,$(ETCD_IMAGE)) etcd \
 				--name etcd-$$n --data-dir /etcd-data \
-				--heartbeat-interval=500 --election-timeout=5000 \
+				--heartbeat-interval=1000 --election-timeout=15000 \
 				--auto-compaction-mode=periodic --auto-compaction-retention=1h \
 				--initial-advertise-peer-urls http://127.0.0.1:$$PEER --listen-peer-urls http://127.0.0.1:$$PEER \
 				--listen-client-urls http://127.0.0.1:$$CLI --advertise-client-urls http://127.0.0.1:$$CLI \
@@ -373,6 +378,12 @@ postgres-up:
 				localhost/omp-patroni:latest; \
 		fi; \
 	done
+	@# bootstrap.yml gilt nur beim ersten Anlegen; bestehende Cluster bekommen die Zeitlimits hier.
+	@for i in $$(seq 1 30); do \
+		podman exec omp-patroni-1 patronictl edit-config --force $(PATRONI_TIMEOUTS) >/dev/null 2>&1 && exit 0; \
+		sleep 2; \
+	done; \
+	echo "Warnung: Patroni-Zeitlimits nicht gesetzt (patronictl edit-config)"
 
 down:
 	-podman stop omp-nats-1 omp-nats-2 omp-nats-3
