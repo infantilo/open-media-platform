@@ -9048,3 +9048,11 @@ Fläche“. Der Hintergrund enthält nur, was nicht vor der Person liegt; Boden 
 Klicks (Senkrechte weicht kaum von den Aufnahmepositionen ab), Person, Speichern, Wiederöffnen. Nicht geprüft: Hochladen
 über den Knopf, Tastatur- und Maussteuerung mit echter Hand, Last neben laufendem Programm, Dateien über 1,2 Mio. Splats.
 Fremde Testaufnahmen (nur Forschungslizenz) liegen ausschließlich unter `data/`, nie im Repo.
+
+**Stand 198.3 (02.01.2027):** `mesh.rs` (Crate `gltf`, MIT/Apache; Texturen über GStreamer), 2×2 Abtastungen, Beschnitt an
+der Nahebene, nur `.glb`. Im Browser geprüft mit einem Blender-3.4-Export (2 664 Dreiecke, Vorschau 70–90 ms, Kamera
+übernommen). Nicht geprüft: Set mit eingebackenen Texturen aus Blender, große Dateien, fremde Exportprogramme.
+
+**Zurückgestellt: 198.4 und 198.5** — es steht kein Rechner mit Grafikkarte zur Verfügung (Nutzer, 02.01.2027). Ohne
+Abnahme auf echter Hardware wird kein Grafikkarten-Weg gebaut. Bis dahin: Standbild je Kamerastellung auf der CPU,
+Splat-Dateien aus fremden Aufnahmeprogrammen.

@@ -5,6 +5,7 @@ pub mod bands;
 pub mod engine;
 pub mod image;
 pub mod key;
+pub mod mesh;
 pub mod motion;
 pub mod person;
 pub mod ptz_in;

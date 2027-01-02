@@ -1,4 +1,4 @@
-//! Editor für 3D-Sets (Kap. 198.2): Splat-Datei ansehen, Boden und Standort anklicken, als Bildebenen speichern. Gerechnet
+//! Editor für 3D-Sets (Kap. 198.2/198.3): Splat-Datei (`.ply`) oder glTF-Set (`.glb`) ansehen, Boden und Standort anklicken, als Bildebenen speichern. Gerechnet
 //! wird in einem eigenen Thread mit niedriger Priorität; das Programmbild hat Vorrang.
 
 use std::io::BufReader;
@@ -13,14 +13,31 @@ use gstreamer_app::{AppSink, AppSrc};
 use serde_json::{Value, json};
 
 use crate::engine::Shared;
-use crate::splat::{Camera, Cloud, Picture, Split, view};
+use crate::mesh::Mesh;
+use crate::splat::{Camera, Cloud, Picture, Rendered, Split, view};
 
 /// Vorschau im Bedienfeld.
 const PREVIEW: (usize, usize) = (640, 360);
 const MAX_PLY: u64 = 2 << 30;
+const MAX_GLB: u64 = 1 << 30;
 const MAX_REQUEST: usize = 4096;
 /// So lange ohne Auftrag bleibt eine geladene Szene im Speicher.
 const KEEP: Duration = Duration::from_secs(600);
+
+/// Die geladene 3D-Quelle.
+enum Model {
+    Splats(Cloud),
+    Mesh(Mesh),
+}
+
+impl Model {
+    fn render(&self, cam: &Camera, width: usize, height: usize, margin: f32, split: Split, threads: usize) -> Result<Rendered, String> {
+        match self {
+            Model::Splats(c) => c.render(cam, width, height, margin, split, threads),
+            Model::Mesh(m) => m.render(cam, width, height, margin, split, threads),
+        }
+    }
+}
 
 pub struct Editor {
     tx: Sender<Value>,
@@ -47,7 +64,7 @@ impl Editor {
         let state: Arc<Mutex<State>> = Default::default();
         let media = shared.cfg.media_dir.clone();
         let (s, m) = (state.clone(), media.clone());
-        std::thread::Builder::new().name("set3d".into()).spawn(move || Worker { shared, state: s, media: m, cloud: None, last: None }.run(rx)).expect("Thread");
+        std::thread::Builder::new().name("set3d".into()).spawn(move || Worker { shared, state: s, media: m, model: None, last: None }.run(rx)).expect("Thread");
         Editor { tx, state, media }
     }
 
@@ -91,7 +108,8 @@ fn walk(root: &Path, dir: &Path, depth: usize, ply: &mut Vec<String>, sets: &mut
             walk(root, &p, depth + 1, ply, sets);
         } else if let Ok(rel) = p.strip_prefix(root) {
             let rel = rel.to_string_lossy().into_owned();
-            let list = if name.to_ascii_lowercase().ends_with(".ply") { &mut *ply } else if name.ends_with(".set3d.json") { &mut *sets } else { continue };
+            let lower = name.to_ascii_lowercase();
+            let list = if lower.ends_with(".ply") || lower.ends_with(".glb") { &mut *ply } else if name.ends_with(".set3d.json") { &mut *sets } else { continue };
             if list.len() < 200 {
                 list.push(rel);
             }
@@ -151,7 +169,7 @@ struct Worker {
     shared: Arc<Shared>,
     state: Arc<Mutex<State>>,
     media: PathBuf,
-    cloud: Option<(String, Cloud)>,
+    model: Option<(String, Model)>,
     /// Kamera und Tiefenwerte der letzten Vorschau, für das Anklicken.
     last: Option<(Camera, Vec<f32>)>,
 }
@@ -168,7 +186,7 @@ impl Worker {
                 None => match rx.recv_timeout(KEEP) {
                     Ok(j) => j,
                     Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                        (self.cloud, self.last) = (None, None);
+                        (self.model, self.last) = (None, None);
                         continue;
                     }
                     Err(_) => return,
@@ -185,7 +203,8 @@ impl Worker {
                     Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
                 }
             }
-            let result = self.handle(&job);
+            // Ein Fehler beim Rechnen darf den Editor nicht dauerhaft beenden.
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.handle(&job))).unwrap_or_else(|_| Err("Rechenfehler".into()));
             let mut s = self.state.lock().expect("lock poisoned");
             s.seq = job["seq"].as_u64().unwrap_or(0);
             s.busy = next.is_some();
@@ -208,7 +227,7 @@ impl Worker {
             "pick" => self.pick(job),
             "save" => self.save(job),
             "close" => {
-                (self.cloud, self.last) = (None, None);
+                (self.model, self.last) = (None, None);
                 Ok(())
             }
             other => Err(format!("unbekannter Auftrag „{other}“")),
@@ -216,31 +235,42 @@ impl Worker {
     }
 
     fn open(&mut self, file: &str) -> Result<(), String> {
-        let path = resolve(&self.media, file, ".ply")?;
-        if std::fs::metadata(&path).map_err(|e| e.to_string())?.len() > MAX_PLY {
-            return Err("Datei ist größer als 2 GiB".into());
+        let mesh = file.to_ascii_lowercase().ends_with(".glb");
+        let path = resolve(&self.media, file, if mesh { ".glb" } else { ".ply" })?;
+        let (limit, size) = (if mesh { MAX_GLB } else { MAX_PLY }, std::fs::metadata(&path).map_err(|e| e.to_string())?.len());
+        if size > limit {
+            return Err(format!("Datei ist größer als {} GiB", limit >> 30));
         }
-        (self.cloud, self.last) = (None, None);
+        (self.model, self.last) = (None, None);
         let t = Instant::now();
-        let cloud = Cloud::read_ply(BufReader::with_capacity(1 << 20, std::fs::File::open(path).map_err(|e| e.to_string())?))?;
-        let (center, radius) = cloud.extent();
+        // „up“ und die vorgeschlagene Kamera hängen vom Dateiformat ab: glTF hat y oben, Aufnahmen y unten.
+        let (model, count, (center, radius), up, camera) = if mesh {
+            let m = Mesh::read_glb(&std::fs::read(path).map_err(|e| e.to_string())?)?;
+            let camera = m.camera.map(|(eye, target, up, fov)| json!({"eye": eye, "target": target, "up": up, "fov": fov}));
+            let (count, extent) = (m.len(), m.extent());
+            (Model::Mesh(m), count, extent, [0.0, 1.0, 0.0], camera)
+        } else {
+            let c = Cloud::read_ply(BufReader::with_capacity(1 << 20, std::fs::File::open(path).map_err(|e| e.to_string())?))?;
+            let (count, extent) = (c.splats.len(), c.extent());
+            (Model::Splats(c), count, extent, [0.0, -1.0, 0.0], None)
+        };
         let mut s = self.state.lock().expect("lock poisoned");
-        s.info = json!({"file": file, "points": cloud.splats.len(), "center": center, "radius": radius, "loadMs": t.elapsed().as_millis() as u64});
+        s.info = json!({"file": file, "points": count, "mesh": mesh, "center": center, "radius": radius, "up": up, "camera": camera, "loadMs": t.elapsed().as_millis() as u64});
         (s.recipe, s.pick, s.saved) = (Value::Null, Value::Null, String::new());
         drop(s);
-        self.cloud = Some((file.to_string(), cloud));
+        self.model = Some((file.to_string(), model));
         Ok(())
     }
 
     /// Lädt bei Bedarf neu (die Szene kann nach längerer Pause verworfen sein).
-    fn cloud(&mut self, job: &Value) -> Result<&Cloud, String> {
+    fn model(&mut self, job: &Value) -> Result<&Model, String> {
         let file = job["file"].as_str().unwrap_or_default();
-        if self.cloud.as_ref().is_none_or(|c| c.0 != file) {
+        if self.model.as_ref().is_none_or(|c| c.0 != file) {
             let info = self.state.lock().expect("lock poisoned").recipe.clone();
             self.open(file)?;
             self.state.lock().expect("lock poisoned").recipe = info;
         }
-        Ok(&self.cloud.as_ref().expect("geladen").1)
+        Ok(&self.model.as_ref().expect("geladen").1)
     }
 
     fn threads() -> usize {
@@ -252,7 +282,7 @@ impl Worker {
         let (split, _) = split(&cam, &job["person"])?;
         let only_front = job["frontOnly"] == true;
         let t = Instant::now();
-        let mut r = self.cloud(job)?.render(&cam, PREVIEW.0, PREVIEW.1, 0.0, split, Self::threads())?;
+        let mut r = self.model(job)?.render(&cam, PREVIEW.0, PREVIEW.1, 0.0, split, Self::threads())?;
         let ms = t.elapsed().as_millis() as u64;
         // Vorschau: Vordergrund über dem Hintergrund; allein gezeigt auf Grau, damit man sieht, was vor die Person kommt.
         if only_front {
@@ -306,7 +336,7 @@ impl Worker {
         let (split, floor) = split(&cam, &job["person"])?;
         let margin = self.shared.get("scene.margin").and_then(|v| v.as_f64()).unwrap_or(20.0);
         let (w, h) = (self.shared.cfg.width, self.shared.cfg.height);
-        let r = self.cloud(job)?.render(&cam, w, h, margin as f32 / 100.0, split, Self::threads())?;
+        let r = self.model(job)?.render(&cam, w, h, margin as f32 / 100.0, split, Self::threads())?;
         let dir = self.media.join("studio");
         let write = |file: &str, bytes: &[u8]| -> Result<(), String> {
             let tmp = dir.join(format!(".{file}.part"));
@@ -320,7 +350,7 @@ impl Worker {
         if let Some(f) = &r.front {
             write(&front, &encode(f, "pngenc")?)?;
         }
-        let recipe = json!({"file": job["file"], "camera": job["camera"], "person": job["person"], "name": name});
+        let recipe = json!({"file": job["file"], "camera": job["camera"], "person": job["person"], "floor": job["floor"], "name": name});
         write(&format!("{name}.set3d.json"), format!("{recipe:#}").as_bytes())?;
         // Kulisse leer; der Vordergrund steht am Ort der Person und bewegt sich deshalb nicht gegen sie.
         let mut set = vec![

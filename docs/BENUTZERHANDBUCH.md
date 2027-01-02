@@ -3929,15 +3929,16 @@ die im Bedienfeld einzustellen sind (Bodenlinie, Monitorflächen, Rand 20 %). `-
 Güte, `--camera` wählt einzelne Kameras. Die Bilder gelten für den Standort der Blender-Kamera: Schwenk und Zoom im Rand gehen,
 echte Kamerafahrten nicht. Ein Beispielset baut `blender -b -P …/blender/demo_set.py -- demo.blend`.
 
-**Echter Ort als Studio (Gaussian Splatting).** Im Bedienfeld unten **3D-Set aus Splat-Datei → Editor öffnen**. Eine
-Splat-Datei (`.ply`, wie sie Aufnahmeprogramme für Gaussian Splatting ausgeben) mit **Hochladen …** ablegen oder aus der
-Liste **Laden**.
+**3D-Sets: echter Ort (Gaussian Splatting) oder glTF.** Im Bedienfeld unten **3D-Set aus Splat-Datei → Editor öffnen**. Eine
+Splat-Datei (`.ply`, wie sie Aufnahmeprogramme für Gaussian Splatting ausgeben) oder ein glTF-Set (`.glb`, z. B. aus
+Blender) mit **Hochladen …** ablegen oder aus der Liste **Laden**.
 
 1. **Umsehen:** in der Vorschau ziehen dreht den Blick; W/S vor und zurück, A/D seitlich, Q/E auf und ab, Mausrad vor und
    zurück (vorher einmal in die Vorschau klicken). Steht die Szene auf dem Kopf: **Kopfüber drehen**.
 2. **Boden ausrichten:** drei Punkte auf dem Boden anklicken, weit auseinander. Damit stehen Wände senkrecht.
 3. **Person hinstellen:** auf den Boden klicken, wo die Person stehen soll. Was näher an der Kamera und höher als der Boden
    ist, kommt vor die Person (**Nur zeigen, was vor die Person kommt** prüft das); daraus folgt auch die Bodenlinie.
+   Ist der Boden ausgerichtet, darf die Stelle hinter einem Tisch liegen; sonst eine sichtbare Stelle Boden anklicken.
 4. Bei Bedarf **Bildwinkel**, **Ausblenden bis Abstand** (Störendes dicht vor der Kamera) und **Sichtweite** einstellen.
 5. Namen eingeben, **Speichern und verwenden**. Unter **Gespeicherte Sets → Bearbeiten** lässt sich ein Set wieder ändern.
 
@@ -3946,7 +3947,12 @@ Splats braucht je Vorschaubild etwa eine halbe Sekunde. Schwenk und Zoom gehen d
 Kamerafahrt noch nicht. Bereiche, die bei der Aufnahme kaum zu sehen waren, erscheinen verschmiert oder leer. Für
 Monitorflächen nach dem Speichern eine **Freie Fläche** wählen und die Ecken ziehen.
 
-Ohne Bedienfeld geht dasselbe mit dem Werkzeug `splatset` (aus `nodes/`, braucht `ffmpeg`):
+**glTF-Sets (`.glb`)** haben y oben und bringen ihre Kamera mit; Boden ausrichten ist meist nicht nötig. Licht wird in
+Blender eingebacken und das Material als **unlit** exportiert, dann erscheint es unverändert. Andere Materialien bekommen
+eine schlichte Richtungsschattierung; Lampen, Spiegelungen und Normalenkarten der Datei wirken nicht. Halbdurchsichtiges
+wird entweder ganz gezeigt oder ganz weggelassen. In Blender beim Export **Kameras** einschalten.
+
+Ohne Bedienfeld geht dasselbe (nur `.ply`) mit dem Werkzeug `splatset` (aus `nodes/`, braucht `ffmpeg`):
 `cargo run --release -p omp-virtual-studio --example splatset -- raum.ply out=…/data/media/studio name=raum`.
 `python3 docs/examples/virtual-studio/splat-demo.py demo.ply` erzeugt einen künstlichen Raum zum Ausprobieren.
 

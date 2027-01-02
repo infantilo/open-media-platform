@@ -27,9 +27,9 @@ const T = (() => {
       "tracking.rawWide": "Zoomwert weit", "tracking.rawTele": "Zoomwert tele", "tracking.distance": "Abstand zur Person", reference: "Jetzige Lage als Bezug", trackOn: "Daten kommen an", trackOff: "keine Daten",
       presets: "Voreinstellungen", name: "Name", save: "Speichern", recall: "Abrufen", del: "Löschen", delAsk: "Voreinstellung „{n}“ löschen?", overwrite: "Voreinstellung „{n}“ überschreiben?", noPresets: "Noch keine gespeichert.",
       cpu: "{ms} ms je Bild · {p} % der Bildzeit · {d} Bilder ausgelassen", idle: "Sparbetrieb: am Ausgang liest niemand — nur jedes 5. Bild wird berechnet", idleMark: "Reduzierte Bildrate — am Ausgang liest niemand", fail: "Fehler: {d}", reset: "Doppelklick: Vorgabe",
-      e3d: "3D-Set aus Splat-Datei", "e3d.open": "Editor öffnen", "e3d.close": "Editor schließen", "e3d.file": "Splat-Datei (.ply)", "e3d.load": "Laden", "e3d.upload": "Hochladen …", "e3d.sets": "Gespeicherte Sets", "e3d.edit": "Bearbeiten",
-      "e3d.none": "Zuerst eine .ply-Datei laden (aus einem Aufnahmeprogramm für Gaussian Splatting).", "e3d.badType": "Nur .ply-Dateien", "e3d.busy": "Rechnet …", "e3d.info": "{p} Punkte · Vorschau {ms} ms · ohne Bild {h} %",
-      "e3d.look": "Umsehen", "e3d.floor": "Boden ausrichten", "e3d.person": "Person hinstellen", "e3d.floorStep": "Boden: Punkt {n} von 3 anklicken (weit auseinander, nicht auf einer Linie)", "e3d.personStep": "Auf den Boden klicken, wo die Person steht", "e3d.floorBad": "Die drei Punkte liegen auf einer Linie — noch einmal",
+      e3d: "3D-Set (Splat-Aufnahme oder glTF)", "e3d.open": "Editor öffnen", "e3d.close": "Editor schließen", "e3d.file": "3D-Datei (.ply, .glb)", "e3d.load": "Laden", "e3d.upload": "Hochladen …", "e3d.sets": "Gespeicherte Sets", "e3d.edit": "Bearbeiten",
+      "e3d.none": "Zuerst eine Datei laden: .ply (Gaussian-Splatting-Aufnahme) oder .glb (glTF-Set).", "e3d.badType": "Nur .ply- oder .glb-Dateien", "e3d.busy": "Rechnet …", "e3d.info": "{p} Elemente · Vorschau {ms} ms · ohne Bild {h} %",
+      "e3d.look": "Umsehen", "e3d.floor": "Boden ausrichten", "e3d.person": "Person hinstellen", "e3d.floorStep": "Boden: Punkt {n} von 3 anklicken (weit auseinander, nicht auf einer Linie)", "e3d.personStep": "Auf den Boden klicken, wo die Person steht (ohne „Boden ausrichten“: eine sichtbare Stelle Boden)", "e3d.floorBad": "Die drei Punkte liegen auf einer Linie — noch einmal",
       "e3d.move": "Ziehen: umsehen · W/S vor und zurück · A/D seitlich · Q/E auf und ab · Mausrad vor und zurück (Vorschau anklicken)", "e3d.fov": "Bildwinkel", "e3d.near": "Ausblenden bis Abstand", "e3d.far": "Sichtweite", "e3d.speed": "Schrittweite",
       "e3d.flip": "Kopfüber drehen", "e3d.frontOnly": "Nur zeigen, was vor die Person kommt", "e3d.name": "Name des Sets", "e3d.save": "Speichern und verwenden", "e3d.saved": "Set „{n}“ gespeichert und eingestellt", "e3d.overwrite": "Das Set „{n}“ gibt es schon. Ersetzen?", "e3d.hint": "Monitorfläche: nach dem Speichern oben bei „Monitorflächen“ eine freie Fläche wählen und die Ecken ziehen.",
     },
@@ -57,9 +57,9 @@ const T = (() => {
       "tracking.rawWide": "Zoom value wide", "tracking.rawTele": "Zoom value tele", "tracking.distance": "Distance to person", reference: "Use current position as reference", trackOn: "data arriving", trackOff: "no data",
       presets: "Presets", name: "Name", save: "Save", recall: "Recall", del: "Delete", delAsk: "Delete preset “{n}”?", overwrite: "Overwrite preset “{n}”?", noPresets: "None saved yet.",
       cpu: "{ms} ms per frame · {p} % of the frame time · {d} frames skipped", idle: "Saving power: nothing reads the output — only every 5th frame is computed", idleMark: "Reduced frame rate — nothing reads the output", fail: "Error: {d}", reset: "Double-click: default",
-      e3d: "3D set from splat file", "e3d.open": "Open editor", "e3d.close": "Close editor", "e3d.file": "Splat file (.ply)", "e3d.load": "Load", "e3d.upload": "Upload …", "e3d.sets": "Saved sets", "e3d.edit": "Edit",
-      "e3d.none": "Load a .ply file first (from a Gaussian splatting capture program).", "e3d.badType": ".ply files only", "e3d.busy": "Computing …", "e3d.info": "{p} points · preview {ms} ms · without picture {h} %",
-      "e3d.look": "Look around", "e3d.floor": "Level floor", "e3d.person": "Place person", "e3d.floorStep": "Floor: click point {n} of 3 (far apart, not on one line)", "e3d.personStep": "Click the floor where the person stands", "e3d.floorBad": "The three points lie on one line — try again",
+      e3d: "3D set (splat capture or glTF)", "e3d.open": "Open editor", "e3d.close": "Close editor", "e3d.file": "3D file (.ply, .glb)", "e3d.load": "Load", "e3d.upload": "Upload …", "e3d.sets": "Saved sets", "e3d.edit": "Edit",
+      "e3d.none": "Load a file first: .ply (Gaussian splatting capture) or .glb (glTF set).", "e3d.badType": ".ply or .glb files only", "e3d.busy": "Computing …", "e3d.info": "{p} elements · preview {ms} ms · without picture {h} %",
+      "e3d.look": "Look around", "e3d.floor": "Level floor", "e3d.person": "Place person", "e3d.floorStep": "Floor: click point {n} of 3 (far apart, not on one line)", "e3d.personStep": "Click the floor where the person stands (without “Level floor”: a visible spot of floor)", "e3d.floorBad": "The three points lie on one line — try again",
       "e3d.move": "Drag to look · W/S forward and back · A/D sideways · Q/E up and down · mouse wheel forward and back (click the preview)", "e3d.fov": "Field of view", "e3d.near": "Hide up to distance", "e3d.far": "View distance", "e3d.speed": "Step size",
       "e3d.flip": "Turn upside down", "e3d.frontOnly": "Show only what goes in front of the person", "e3d.name": "Name of the set", "e3d.save": "Save and use", "e3d.saved": "Set “{n}” saved and applied", "e3d.overwrite": "The set “{n}” already exists. Replace it?", "e3d.hint": "Screen area: after saving, choose a free area under “Screen areas” above and drag the corners.",
     },
@@ -173,7 +173,7 @@ const forwardOf = (c) => { const [f, r] = ground(c.up); return add(add([0, 0, 0]
 const anglesOf = (c, fwd) => { const [f, r] = ground(c.up); const h = dot3(fwd, c.up); c.pitch = Math.asin(Math.max(-1, Math.min(1, h))); c.yaw = Math.atan2(dot3(fwd, r), dot3(fwd, f)); };
 
 function editor3d({ base, shadow, json, h: el, ask: confirm, show, say, errText, upload }) {
-  let open = false, seq = Date.now() % 1e9, st = null, cam = null, person = null, mode = "look", points = [], shownSeq = 0, viewSeq = 0, waiting = null, url = null;
+  let open = false, seq = Date.now() % 1e9, st = null, cam = null, person = null, floor = null, mode = "look", points = [], shownSeq = 0, viewSeq = 0, waiting = null, url = null;
   const send = async (request) => {
     const r = await fetch(`${base}/methods/set3d`, { method: "POST", headers: json, body: JSON.stringify({ request: JSON.stringify(request) }) }).catch((e) => ({ ok: false, text: async () => String(e) }));
     if (!r.ok) show(await errText(r));
@@ -227,7 +227,7 @@ function editor3d({ base, shadow, json, h: el, ask: confirm, show, say, errText,
     n = unit3(n);
     if (dot3(n, add(cam.eye, a, -1)) < 0) n = n.map((v) => -v);
     const fwd = forwardOf(cam);
-    cam.up = n; anglesOf(cam, fwd); setMode("look"); render();
+    cam.up = n; floor = a; anglesOf(cam, fwd); setMode("look"); render();
   };
   const move = (forward, right, upwards) => {
     if (!cam) return;
@@ -242,7 +242,15 @@ function editor3d({ base, shadow, json, h: el, ask: confirm, show, say, errText,
     if (!cam) return;
     if (mode !== "look") {
       const r = img.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-      if (x >= 0 && x <= 1 && y >= 0 && y <= 1) job("pick", { x, y }).then((id) => { waiting = id; });
+      if (x < 0 || x > 1 || y < 0 || y > 1) return;
+      // Mit bekanntem Boden steht die Person auf dieser Ebene, auch wenn ein Tisch davor die Füße verdeckt.
+      if (mode === "person" && floor) {
+        const f = forwardOf(cam), right = unit3(cross3(f, cam.up)), down = cross3(f, right), focal = 0.5 / Math.tan((Number(fov.value) * Math.PI) / 360);
+        const ray = add(add(f, right, (x - 0.5) / focal), down, ((y - 0.5) * 9) / 16 / focal);
+        const t = dot3(add(floor, cam.eye, -1), cam.up) / dot3(ray, cam.up);
+        if (t > 0) { person = add(cam.eye, ray, t); setMode("look"); return render(); }
+      }
+      job("pick", { x, y }).then((id) => { waiting = id; });
       return;
     }
     from = [e.clientX, e.clientY]; view.setPointerCapture(e.pointerId);
@@ -263,10 +271,12 @@ function editor3d({ base, shadow, json, h: el, ask: confirm, show, say, errText,
 
   const loaded = () => {
     const r = st.recipe, { center, radius } = st.info;
-    const c = r?.camera;
-    cam = { eye: c?.eye || [center[0], center[1], center[2] - radius], up: c?.up || [0, -1, 0], yaw: 0, pitch: 0 };
+    const c = r?.camera || st.info.camera, up = st.info.up;
+    // glTF blickt üblicherweise nach -z, Aufnahmen nach +z.
+    const ahead = st.info.mesh ? -1 : 1;
+    cam = { eye: c?.eye || [center[0], center[1], center[2] - ahead * radius], up: c?.up || up, yaw: st.info.mesh ? Math.PI : 0, pitch: 0 };
     if (c) { anglesOf(cam, unit3(add(c.target, c.eye, -1))); fov.value = c.fov ?? 60; near.value = (c.near ?? 0) / radius; far.value = c.far >= 1e8 ? 10 : c.far / radius; }
-    person = r?.person || null; name.value = r?.name || ""; setMode("look"); render();
+    person = r?.person || null; floor = r?.floor || null; name.value = r?.name || ""; setMode("look"); render();
   };
   const fill = (sel, names) => { const sig = names.join("\n"); if (sel.dataset.sig !== sig) { const v = sel.value; sel.dataset.sig = sig; sel.replaceChildren(...names.map((n) => el("option", { value: n }, n.replace(/\.set3d\.json$/, "")))); if (names.includes(v)) sel.value = v; } };
   let timer = null, wantLoad = null, wantSave = null, ticking = false;
@@ -304,12 +314,12 @@ function editor3d({ base, shadow, json, h: el, ask: confirm, show, say, errText,
     const n = name.value.trim();
     if (!cam || !n) return name.focus();
     if (st.sets.includes(`studio/${n}.set3d.json`) && !(await confirm(shadow, T("e3d.overwrite", { n })))) return;
-    wantSave = await job("save", { name: n, camera: camera(), person });
+    wantSave = await job("save", { name: n, camera: camera(), person, floor });
   };
-  const pick = el("input", { type: "file", accept: ".ply", hidden: true, onchange: async () => {
+  const pick = el("input", { type: "file", accept: ".ply,.glb", hidden: true, onchange: async () => {
     const f = pick.files[0]; pick.value = "";
     if (!f) return;
-    if (!/\.ply$/i.test(f.name)) return show(T("e3d.badType"));
+    if (!/\.(ply|glb)$/i.test(f.name)) return show(T("e3d.badType"));
     state.textContent = T("e3d.busy");
     const path = await upload(f);
     if (path) load("open", { file: path });
