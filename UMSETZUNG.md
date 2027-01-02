@@ -8972,3 +8972,41 @@ Aufnahme, QC, Übertragung, Transkription, Speicher, Beträge nachgerechnet), We
 laufendem Vorgänger, zu spät = 409, SCTE Out/In), As-Run-Metadaten samt CSV, Feldauswahl und Tabelleneditor im Browser.
 Offen: 410 nur per Test; Metadaten nicht im Radio-As-Run; ffmpeg-Jobs ohne Eingabeliste (Proxy-Tonabschnitte) werden in
 der Abrechnung nur nach Art gezählt; SCTE gegen echten Inserter und CPU-Messung auf entferntem Host ungeprüft.
+
+## Kapitel 197 — OGraf: Rechenlast, Ausgang, Layout-Kopplung, Editor; Absturzschutz (02.01.2027)
+
+Ausgang: ein Brücken-Thread wandelt das Renderer-Bild in **einem** Durchgang in Fill und Key (`v210.rs`, nur geänderte
+Zeilen); `tee`/`videoconvert` je Zweig entfallen. Renderer wird mit der Ausgabebildrate abgeholt (`OMP_OGRAF_RENDER_FPS`, 25…60), Zahl der
+Software-GL-Threads folgt der Bildfläche. Parameter `render` (aktiv, Bildrate, geänderte Bilder, sichtbar).
+
+Harness: Befehle je Ebene nacheinander (Laden/Ausblenden), Zonen werden nur bei Bewegung im Bildtakt gemessen.
+Node meldet per Lebenszeichen, wenn der Renderer nicht mehr antwortet, und endet dann (Neustart durch den Launcher).
+Layout-Kopplung: Pose wird um `OMP_OGRAF_ZONE_DELAY_MS` (40) verzögert, der PIP folgt auch dem Auslauf der Grafik.
+Bildmischer: Fill/Key eines externen Keyers werden nach Ursprungszeit gepaart. `stepCount: -1` wird unterstützt.
+Editor: Vorschau im Panel, Strg+S, Verwerfen; Farbfelder zeigen ihre Farbe (Panel-Feld war zum Strich gedrückt, gebundene
+Farben `{{key}}` zeigen die Vorgabe); mitgelieferte Vorlagen werden vor dem Ersetzen unter `.vorherige/` abgelegt.
+
+Absturzschutz (`shm_guard.rs`): `wpesrc` 1.22 reicht ohne Grafikkarte den `wl_shm`-Speicher des Renderers unkopiert
+weiter; gibt WebKit den Puffer früher frei, endet der Node mit Signal 11 in `gst_buffer_copy_deep`. Das Binary stellt
+`wl_shm_buffer_get_data` selbst bereit (`build.rs` exportiert das Symbol) und liefert eine eigene Kopie (Ring, 8 Plätze).
+
+CPU-Messung am einzelnen Node (02.01.2027, 8 Kerne, ohne Orchestrator, 100 % = ein Kern): Laufband vor Kap. 197 404 %,
+danach 145 %; Laufband + Uhr 446 % gegen 167 %. Abholung 50/s statt 25/s kostete 143 → 167 % ohne mehr verschiedene
+Bilder, deshalb Vorgabe 25.
+
+Verifikation: 51 Rust- und 43 Editor-Tests; vor dem Schutz 1 Absturz in 12 Kaltstarts, danach in 29 Kaltstarts keiner
+dieser Art und kein ungeplanter Neustart; Playout-E2E (`tools/playout-e2e`) 16 von 16.
+Offen: seltener Signal 11 beim **Beenden** (Freigabe eines schon zerstörten Puffers, Renderer ist dann weg; 1 in 29);
+im Playout-E2E war die Grafik nur 4,4 s sichtbar, derselbe Befehlsablauf am einzelnen Node zeigt das Logo volle 7 s
+(Ursache nicht geklärt); Editor-Vorschau und Strg+S nicht im Browser geprüft.
+
+Dev-Cluster (02.01.2027): etcd Herzschlag 1 s, Wahl 15 s; Patroni `ttl` 120, `retry_timeout` 40, `failsafe_mode`. Der laufende
+Cluster hatte noch 30/10, weil `bootstrap.yml` nur beim ersten Anlegen gilt; `make postgres-up` setzt die Werte jetzt immer.
+Quadlets (Produktion) unverändert.
+
+Eingefrorener Renderer (02.01.2027, im Betrieb): nach einer PIP-Rückfahrt stand die Seite mit großem Fenster, das
+Programmbild lag sichtbar über dem Hintergrund; alle Threads warteten, JavaScript lief weiter, der Wächter merkte nichts.
+Er verlangt während des Renderns jetzt eine Antwort aus dem Bildtakt (`requestAnimationFrame`), Neustart nach 15 s.
+Ursache des Stillstands ungeklärt; am einzelnen Node nicht nachstellbar, die Erkennung selbst daher nicht live geprüft.
+
+Stand von `omp-ograf` vor diesem Kapitel: Git-Marke `ograf-vor-umbau-2027-01-01` (`1abea645`).

@@ -190,7 +190,7 @@ export default class PipWall extends HTMLElement {
   async load(p) { this._apply(p?.data || {}); return { statusCode: 200 }; }
   async dispose() { cancelAnimationFrame(this._raf); this.shadowRoot.innerHTML = ""; return { statusCode: 200 }; }
   async playAction() { this.classList.add("in"); this._start(); return { statusCode: 200, currentStep: 0 }; }
-  async stopAction() { this.classList.remove("in"); return { statusCode: 200 }; }
+  async stopAction() { this.classList.remove("in"); await new Promise((r) => setTimeout(r, 420)); return { statusCode: 200 }; }
   async updateAction(p) { this._apply(p?.data || {}); return { statusCode: 200 }; }
   async customAction() { return { statusCode: 200 }; }
 }

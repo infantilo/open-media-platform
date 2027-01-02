@@ -2184,6 +2184,7 @@ dependencies = [
  "base64 0.23.1",
  "gstreamer",
  "gstreamer-app",
+ "gstreamer-video",
  "omp-mediaio",
  "omp-node-sdk",
  "serde",

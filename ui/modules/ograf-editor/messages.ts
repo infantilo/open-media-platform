@@ -1,6 +1,11 @@
 // Texte des OGraf-Editors (eigenständiges Bundle, eigenes Mini-t() wie die anderen Node-Bundles).
 export const messages = {
   de: {
+    pvTitle: "Vorschau mit diesen Werten (noch nicht auf Sendung)",
+    pvThumb: "Vorschaubild der Vorlage (ohne die eingegebenen Werte)",
+    pvNone: "Keine Vorschau: diese Vorlage bringt ein eigenes Programm mit und läuft nur im Grafik-Node.",
+    noManifest: "Manifest (*.ograf.json) fehlt oder ist kein JSON",
+    saveHint: "Speichern (Strg+S)",
     title: "Vorlagen-Bibliothek",
     back: "‹ Zur Sendung",
     openLib: "Vorlagen bearbeiten",
@@ -177,6 +182,11 @@ export const messages = {
     generated: "Erzeugt aus der Leinwand — nicht von Hand bearbeiten.",
   },
   en: {
+    pvTitle: "Preview with these values (not on air yet)",
+    pvThumb: "Thumbnail of the template (without the values entered)",
+    pvNone: "No preview: this template brings its own program and only runs in the graphics node.",
+    noManifest: "Manifest (*.ograf.json) is missing or not valid JSON",
+    saveHint: "Save (Ctrl+S)",
     title: "Template library",
     back: "‹ Back to on-air",
     openLib: "Edit templates",

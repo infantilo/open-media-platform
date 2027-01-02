@@ -6,6 +6,7 @@ import {
   type Handle, hitTest, History, KINDS, type Kind, checkScene, moveElements, newElement, removeElements, reorder, resizeBox, resizeRotated, type Scene,
   type SceneElement, setActions, setStepCount, setTiming, snapBox, timelineEnd, updateElement, EFFECT_TYPES, newAction,
 } from "./scene.ts";
+import { swatchColor } from "./logic.ts";
 import { messages } from "./messages.ts";
 
 const L = (document.documentElement.lang || "de").startsWith("en") ? "en" : "de";
@@ -14,6 +15,8 @@ const tr = (k: string): string => (messages[L] as Record<string, string>)[k] ?? 
 export interface ParamInfo {
   key: string;
   kind: string;
+  /** Vorgabe des Parameters (für das Farbfeld gebundener Farben). */
+  def?: string;
 }
 export interface CanvasHost {
   scene: Scene;
@@ -62,7 +65,8 @@ button.s { cursor: pointer; font: inherit; padding: 3px 8px; border-radius: 0; b
 button.s:disabled { opacity: .4; cursor: default; }
 button.s.on { background: var(--omp-info, #4285f4); border-color: var(--omp-info, #4285f4); color: #fff; }
 input, select, textarea { font: inherit; padding: 2px 5px; border-radius: 0; background: var(--omp-bg-2, #1c1f22); color: var(--omp-text, #e8eaed); border: 1px solid var(--omp-border, #2e3338); min-width: 0; width: 100%; box-sizing: border-box; }
-input[type=color] { padding: 0 2px; height: 22px; width: 40px; flex: none; }
+input[type=color] { padding: 2px; height: 22px; width: 40px; flex: none; }
+input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
 textarea { min-height: 54px; resize: vertical; }
 `;
 
@@ -112,6 +116,7 @@ export class CanvasEditor {
     this.#redraw();
   }
   destroy() {
+    cancelAnimationFrame(this.#moveRaf);
     this.#ro.disconnect();
     this.#handle?.destroy();
   }
@@ -484,7 +489,7 @@ export class CanvasEditor {
     };
     const patch = (p: Partial<SceneElement>, live = false) => {
       if (live) this.#live(updateElement(this.scene, e.id, p));
-      else this.#commit(updateElement(this.scene, e.id, p), false);
+      else this.#commit(updateElement(this.scene, e.id, p));
     };
     const text = (v: string, on: (s: string) => void): HTMLInputElement => {
       const i = document.createElement("input");
@@ -515,7 +520,8 @@ export class CanvasEditor {
     const color = (v: string | undefined, on: (s: string) => void): HTMLElement[] => {
       const c = document.createElement("input");
       c.type = "color";
-      c.value = /^#[0-9a-fA-F]{6}$/.test(v ?? "") ? v! : "#000000";
+      // An einen Parameter gebunden ("{{farbe}}"): dessen Vorgabe zeigen statt Schwarz.
+      c.value = swatchColor(v, this.#host.params());
       c.addEventListener("change", () => on(c.value));
       const t = text(v ?? "", on);
       t.placeholder = "#rrggbb / {{farbe}}";
@@ -619,12 +625,11 @@ export class CanvasEditor {
     this.#vp.insertBefore(this.#handle.stage, this.#ov);
     this.#drawOverlay();
   }
-  #commit(s: Scene, full = true) {
+  #commit(s: Scene) {
     if (s === this.scene) return;
     this.#hist.push(s);
     this.#host.onChange(s);
-    if (full) this.#redraw();
-    else this.#redraw();
+    this.#redraw();
   }
   #add(kind: Kind) {
     const e = newElement(kind, this.scene);
@@ -655,6 +660,7 @@ export class CanvasEditor {
     if (!this.#hist.canRedo) return;
     this.#hist.redo();
     this.#host.onChange(this.scene);
+    this.#pick(this.#selIds);
     this.#redraw();
   }
   async #togglePreview() {
@@ -821,7 +827,22 @@ export class CanvasEditor {
     this.#drawProps();
     this.#drawTools();
   }
+  /** Zeigerbewegungen kommen öfter als Bilder: nur die letzte je Bild anwenden (jede zeichnet die ganze Szene neu). */
+  #moveEv: PointerEvent | null = null;
+  #moveRaf = 0;
   #move(ev: PointerEvent) {
+    if (!this.#drag) return;
+    this.#moveEv = ev;
+    this.#moveRaf ||= requestAnimationFrame(() => this.#flushMove());
+  }
+  #flushMove() {
+    cancelAnimationFrame(this.#moveRaf);
+    this.#moveRaf = 0;
+    const ev = this.#moveEv;
+    this.#moveEv = null;
+    if (ev) this.#applyMove(ev);
+  }
+  #applyMove(ev: PointerEvent) {
     const d = this.#drag;
     if (!d) return;
     const dx = (ev.clientX - d.sx) / this.#scale;
@@ -862,6 +883,7 @@ export class CanvasEditor {
     this.#redrawStage();
   }
   #up(_ev: PointerEvent) {
+    this.#flushMove();
     const d = this.#drag;
     this.#drag = null;
     this.#guides = [];
@@ -886,6 +908,12 @@ export class CanvasEditor {
   }
   #key(ev: KeyboardEvent) {
     const mod = ev.ctrlKey || ev.metaKey;
+    if (this.#preview) {
+      // Während der Vorschau ist nichts ausgewählt zu sehen: nicht löschen, verschieben oder rückgängig machen. Esc beendet sie.
+      if (ev.key === "Escape") void this.#togglePreview();
+      return;
+    }
+    if (this.#drag) return; // Taste mitten im Ziehen: der Ausgangsstand des Ziehens würde sie überschreiben
     if (mod && ev.key.toLowerCase() === "z") {
       ev.preventDefault();
       if (ev.shiftKey) this.#redo();

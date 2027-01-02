@@ -19,6 +19,11 @@ const T = (() => {
         "ogr.398d8a": "Schritt ",
         "ogr.419ff4": "Diese Grafik ausblenden",
         "ogr.e8bc14": "keine Templates gefunden",
+        "ctl.on": "▶ Ein", "ctl.off": "■ Aus", "ctl.offAll": "■ Alle aus", "ctl.offAllTip": "Alle stehenden Grafiken ausblenden",
+        "ctl.nothing": "Nichts auf Sendung", "ctl.onairNow": "Auf Sendung: ", "ctl.unsent": "Geänderte Felder sind noch nicht auf Sendung",
+        "ctl.failed": "Fehlgeschlagen: ", "ctl.offline": "Grafik-Node antwortet nicht", "ctl.layer": "Ebene ",
+        "ctl.noMatch": "keine Vorlage passt zur Suche", "ctl.noFields": "Diese Vorlage hat keine Felder.",
+        "ctl.fps": "{n} Bilder/s", "ctl.fpsTip": "Vom Renderer ausgelieferte Bilder je Sekunde; geändert: {c}", "pv.title": "Vorschau",
         "lib.open": "Vorlagen bearbeiten…",
         "lib.back": "‹ Zur Sendung",
         "lay.title": "Layout-Kopplung (Bildmischer)",
@@ -42,6 +47,11 @@ const T = (() => {
         "ogr.398d8a": "Step ",
         "ogr.419ff4": "Hide this graphic",
         "ogr.e8bc14": "no templates found",
+        "ctl.on": "▶ On", "ctl.off": "■ Off", "ctl.offAll": "■ All off", "ctl.offAllTip": "Hide all graphics that are on air",
+        "ctl.nothing": "Nothing on air", "ctl.onairNow": "On air: ", "ctl.unsent": "Changed fields are not on air yet",
+        "ctl.failed": "Failed: ", "ctl.offline": "Graphics node does not answer", "ctl.layer": "Layer ",
+        "ctl.noMatch": "no template matches the search", "ctl.noFields": "This template has no fields.",
+        "ctl.fps": "{n} frames/s", "ctl.fpsTip": "Frames delivered by the renderer per second; changed: {c}", "pv.title": "Preview",
         "lib.open": "Edit templates…",
         "lib.back": "‹ Back to on-air",
         "lay.title": "Layout coupling (video mixer)",
@@ -56,7 +66,14 @@ const T = (() => {
     return s;
   };
 })();
-const LOCALE = document.documentElement.lang === "en" ? "en-GB" : "de-DE";
+
+// Vergleich zweier Feldwerte unabhängig von der Reihenfolge der Schlüssel (der Node liefert sie sortiert).
+const same = (a, b) => {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((k) => k in b && same(a[k], b[k]));
+};
 
 // Node-UI-Bundle von omp-ograf (ARCHITECTURE.md §4.5, gleiches Muster wie
 // omp-video-mixer-me/omp-switcher, s. dortige uibundle.rs-Doku): das
@@ -68,23 +85,20 @@ const LOCALE = document.documentElement.lang === "en" ? "en-GB" : "de-DE";
 // auf dem Wert eines Objekt-Arrays, sichtbar als "[object Object]"
 // (gemeldeter Bug). Ersetzt das komplett durch einen echten, aus dem
 // realen EBU-OGraf-JSON-Schema (`schema.properties`) generierten
-// Template-Picker + Editor — Look&Feel/Funktionsumfang angelehnt an
-// PIPELINE CONTROLLERs "oGraf"-Panel (Template-Suche, Dropdown,
-// schema-getriebenes Formular, Ein/Aus), aber DOM-API statt
-// HTML-String-Interpolation (keine manuelle Attribut-Escaping-Fummelei)
-// und ohne die dortigen playlist-spezifischen {{…}}-Variablen (kein
-// Playlist-Konzept in OMP).
+// Template-Picker + Editor (DOM-API statt HTML-String-Interpolation).
 //
-// Mehrere Ebenen (Nutzerwunsch 2026-10-01, wie in PIPELINE CONTROLLER):
+// Mehrere Ebenen (Nutzerwunsch 2026-10-01):
 // oben die Liste der gerade on air stehenden Grafiken (Klick öffnet sie im
 // Editor darunter, dort Live-Update, Weiter und Aus), "Weiter" erscheint nur
-// bei Templates mit mehreren Schritten (stepCount > 1). Pro Template gibt es
-// eine Ebene (Ebenen-ID = Template-ID), mehrere verschiedene Templates
-// stehen gleichzeitig on air.
+// bei Templates mit mehreren Schritten (stepCount > 1 oder -1 = unbekannt).
+// „Ein“ legt je Template eine Ebene an (Ebenen-ID = Template-ID). Ebenen mit
+// eigener ID (Workflow, Automation, Untertitel, Sendetest des Editors) sind über
+// die On-Air-Liste genauso bedienbar.
 class OmpOgrafPanel extends HTMLElement {
   connectedCallback() {
     const nodeId = this.getAttribute("node-id");
-    const shadow = this.attachShadow({ mode: "open" });
+    const shadow = this.shadowRoot || this.attachShadow({ mode: "open" });
+    shadow.replaceChildren(); // erneutes Einhängen desselben Elements
 
     const style = document.createElement("style");
     style.textContent = `
@@ -106,10 +120,10 @@ class OmpOgrafPanel extends HTMLElement {
         background: var(--omp-bg-2, #1c1f22); color: var(--omp-text, #e8eaed);
         border: 1px solid var(--omp-border, #2e3338);
       }
-      .fields { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
-      .field-row { display: flex; align-items: center; gap: 6px; }
+      .fields { min-width: 0; display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+      .field-row { display: flex; align-items: flex-start; gap: 6px; }
       .field-label {
-        width: 84px; flex-shrink: 0; font-size: var(--omp-font-size-xs, 11px);
+        width: 110px; flex-shrink: 0; padding-top: 4px; font-size: var(--omp-font-size-xs, 11px);
         color: var(--omp-text-dim, #9aa0a6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       }
       .field-row input[type="text"], .field-row input[type="number"], .field-row select, .field-row textarea {
@@ -117,10 +131,13 @@ class OmpOgrafPanel extends HTMLElement {
         background: var(--omp-bg-2, #1c1f22); color: var(--omp-text, #e8eaed);
         border: 1px solid var(--omp-border, #2e3338); padding: 3px 5px;
       }
+      /* flex: none — in der senkrechten Editor-Box drückte flex: 1 das Feld zum Strich zusammen, die Farbe war nicht zu sehen. */
       .field-row input[type="color"] {
-        flex: 1; height: 22px; padding: 0 2px; border-radius: 0; border: 1px solid var(--omp-border, #2e3338);
-        background: var(--omp-bg-2, #1c1f22);
+        flex: none; width: 100%; box-sizing: border-box; height: 24px; padding: 2px; border-radius: 0; cursor: pointer;
+        border: 1px solid var(--omp-border, #2e3338); background: var(--omp-bg-2, #1c1f22);
       }
+      .field-row input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+      .field-row input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 0; }
       .field-row textarea { font-family: var(--omp-mono, monospace); resize: vertical; }
       .field-row input[type="checkbox"] { width: 16px; height: 16px; }
       /* Steuerung: feste Geometrie, damit die Knöpfe im Live-Betrieb NIE ihre
@@ -138,26 +155,34 @@ class OmpOgrafPanel extends HTMLElement {
       .ctl-target .badge { flex-shrink: 0; font-size: var(--omp-font-size-xs, 11px); padding: 1px 6px; border-radius: 0;
         border: 1px solid var(--omp-border, #2e3338); color: var(--omp-text-dim, #9aa0a6); }
       .status { min-width: 0; height: 18px; overflow: hidden; }
-      .status span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .status .msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .actions omp-button { white-space: nowrap; }
       .ctl-target .badge.live { border-color: #34a853; color: #34a853; }
-      .onair { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }
-      .onair-title { font-size: var(--omp-font-size-xs, 11px); color: var(--omp-text-dim, #9aa0a6); margin-bottom: 2px; }
+      /* Feste Höhe (drei Zeilen, darüber hinaus scrollen): sonst springt alles darunter bei jedem Ein/Aus. */
+      .onair { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; height: 84px; overflow-y: auto; }
+      .onair-head { display: flex; align-items: center; height: 22px; margin-bottom: 4px; }
+      .onair-title { flex: 1; font-size: var(--omp-font-size-xs, 11px); color: var(--omp-text-dim, #9aa0a6); }
       .layer-row {
-        display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 0; cursor: pointer;
+        display: flex; align-items: center; gap: 6px; padding: 0 6px; height: 26px; box-sizing: border-box; flex-shrink: 0; border-radius: 0; cursor: pointer;
         background: var(--omp-bg-2, #1c1f22); border: 1px solid var(--omp-border, #2e3338);
       }
       .layer-row.selected { border-color: var(--omp-onair, #34a853); }
       .layer-row .dot { width: 8px; height: 8px; border-radius: 50%; background: #34a853; flex-shrink: 0; }
       .layer-row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .layer-row .step { font-size: var(--omp-font-size-xs, 11px); color: var(--omp-text-dim, #9aa0a6); }
-      .layer-row button {
+      .layer-row button, .onair-head button {
         border: 1px solid var(--omp-border, #2e3338); background: transparent; color: var(--omp-text, #e8eaed);
         border-radius: 0; cursor: pointer; font-size: 11px; padding: 1px 6px;
       }
+      .layer-row button { padding: 2px 12px; }
+      .onair-head button:disabled { opacity: .4; cursor: default; }
       .status { display: flex; align-items: center; gap: 6px; font-size: var(--omp-font-size-xs, 11px); color: var(--omp-text-dim, #9aa0a6); }
       .status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--omp-border, #2e3338); flex-shrink: 0; }
       .status .dot.live { background: #34a853; }
+      .status.bad { color: #ff7b72; }
+      .status.bad .dot { background: #f85149; }
+      .status .fps { margin-left: auto; flex-shrink: 0; }
+      input:invalid { border-color: #f85149 !important; }
       p.empty { font-size: var(--omp-font-size-xs, 11px); color: var(--omp-text-dim, #9aa0a6); margin: 4px 0 0; }
     `;
 
@@ -173,17 +198,18 @@ class OmpOgrafPanel extends HTMLElement {
     fields.className = "fields";
 
     const showBtn = document.createElement("omp-button");
-    showBtn.textContent = "▶ Ein";
+    showBtn.textContent = T("ctl.on");
     showBtn.setAttribute("color", "onair");
     const updateBtn = document.createElement("omp-button");
     updateBtn.textContent = T("ogr.069330");
     updateBtn.title = T("ogr.83988d");
+    updateBtn.setAttribute("color", "cue");
     // Nur sichtbar bei Templates mit mehreren Schritten.
     const continueBtn = document.createElement("omp-button");
     continueBtn.textContent = T("ogr.c39838");
     continueBtn.style.visibility = "hidden";
     const hideBtn = document.createElement("omp-button");
-    hideBtn.textContent = "■ Aus";
+    hideBtn.textContent = T("ctl.off");
 
     const actions = document.createElement("div");
     actions.className = "actions";
@@ -192,6 +218,17 @@ class OmpOgrafPanel extends HTMLElement {
     // Aktionen der Vorlage (OGraf customActions), nur bei stehender Grafik bedienbar
     const actionRow = document.createElement("div");
     actionRow.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;";
+    const onairHead = document.createElement("div");
+    onairHead.className = "onair-head";
+    const onairTitle = document.createElement("span");
+    onairTitle.className = "onair-title";
+    onairTitle.textContent = T("ctl.nothing");
+    const allOffBtn = document.createElement("button");
+    allOffBtn.type = "button";
+    allOffBtn.textContent = T("ctl.offAll");
+    allOffBtn.title = T("ctl.offAllTip");
+    allOffBtn.disabled = true;
+    onairHead.append(onairTitle, allOffBtn);
     const onair = document.createElement("div");
     onair.className = "onair";
 
@@ -200,8 +237,11 @@ class OmpOgrafPanel extends HTMLElement {
     const statusDot = document.createElement("span");
     statusDot.className = "dot";
     const statusText = document.createElement("span");
-    statusText.textContent = "Aus";
-    status.append(statusDot, statusText);
+    statusText.className = "msg";
+    statusText.textContent = T("ctl.nothing");
+    const fpsText = document.createElement("span");
+    fpsText.className = "fps";
+    status.append(statusDot, statusText, fpsText);
 
     // Welche Grafik die Knöpfe gerade steuern, und ob sie on air ist.
     const target = document.createElement("div");
@@ -220,11 +260,17 @@ class OmpOgrafPanel extends HTMLElement {
 
     const pickSection = document.createElement("omp-panel-section");
     pickSection.setAttribute("label", T("ogr.25406b"));
-    pickSection.append(onair, search, select);
+    pickSection.append(onairHead, onair, search, select);
 
     const editSection = document.createElement("omp-panel-section");
     editSection.setAttribute("label", T("ogr.344a7f"));
     editSection.append(fields);
+    // Vorschau mit den Feldwerten, bevor etwas auf Sendung geht (Element aus library.js; blendet sich selbst aus, wenn die Vorlage keine hat)
+    const preview = customElements.get("omp-ograf-preview") ? document.createElement("omp-ograf-preview") : null;
+    if (preview) {
+      preview.setAttribute("node-id", nodeId);
+      editSection.append(preview);
+    }
 
     // Kapitel 90.4: Vorlagen-Bibliothek/Editor (eigenes Element `omp-ograf-library`, kommt mit diesem Bundle, s. library.js).
     const libToggle = document.createElement("button");
@@ -245,6 +291,7 @@ class OmpOgrafPanel extends HTMLElement {
         lib.setAttribute("node-id", nodeId);
         libHost.append(lib);
       }
+      if (!libOpen) { templatesAt = 0; preview?.reload(); refresh(); } // im Editor können Vorlagen entstanden oder geändert worden sein
     });
     // Layout-Kopplung (Kapitel 90.8): Zonen der stehenden Grafik an den Bildmischer koppeln (Element kommt aus library.js)
     const layoutSection = document.createElement("omp-panel-section");
@@ -257,21 +304,51 @@ class OmpOgrafPanel extends HTMLElement {
     liveParts.push(layoutSection);
     shadow.append(style, libToggle, libHost, controlSection, pickSection, editSection, layoutSection);
 
-    const call = (method, body) =>
-      fetch(`/api/v1/nodes/${nodeId}/methods/${method}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body || {}),
-      }).then(refresh);
+    // Meldung eines fehlgeschlagenen Aufrufs: bleibt in der Statuszeile stehen, bis der nächste Aufruf gelingt oder 8 s um sind.
+    let failure = "";
+    let failureTimer = 0;
+    const fail = (msg) => {
+      failure = msg;
+      clearTimeout(failureTimer);
+      if (msg) failureTimer = setTimeout(() => { failure = ""; renderStatus(); }, 8000);
+      renderStatus();
+    };
+    const call = async (method, body) => {
+      try {
+        const r = await fetch(`/api/v1/nodes/${nodeId}/methods/${method}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body || {}),
+        });
+        if (r.ok) fail("");
+        else {
+          const text = await r.text();
+          let why = text;
+          try { const j = JSON.parse(text); why = j.error || j.message || text; } catch { /* Klartext */ }
+          fail(T("ctl.failed") + (String(why).trim().slice(0, 200) || r.status));
+        }
+      } catch {
+        fail(T("ctl.offline"));
+      }
+      await refresh();
+    };
 
     let templates = [];
-    // Alle on-air stehenden Ebenen (Param "layers"); Ebenen-ID = Template-ID.
+    let templatesAt = 0;
+    // Alle on-air stehenden Ebenen (Param "layers").
     let layers = [];
-    const layerOf = (templateId) => layers.find((l) => l.id === templateId) || null;
+    let render = null;
+    let online = true;
+    // In der On-Air-Liste angeklickte Ebene; ohne Wahl gilt die vom Panel selbst angelegte (Ebenen-ID = Template-ID), sonst
+    // die oberste, die die gewählte Vorlage zeigt.
+    let pickedLayer = null;
+    const currentLayer = () => {
+      const own = layers.filter((l) => l.templateId === select.value);
+      return own.find((l) => l.id === pickedLayer) || own.find((l) => l.id === select.value) || own[own.length - 1] || null;
+    };
 
-    // Property-Key -> {el, type, gddType}, für Show/Hide-Auslesen ohne
-    // erneute Schema-Suche (gleiches Muster wie PIPELINE CONTROLLERs
-    // grafikShow: Werte werden erst beim Klick aus den echten DOM-
+    // Property-Key -> Editor ({el, get, set}), für Show/Hide-Auslesen ohne
+    // erneute Schema-Suche (Werte werden erst beim Klick aus den echten DOM-
     // Elementen gelesen, nicht separat mitgeführt — vermeidet
     // Sync-Bugs zwischen zwei Kopien desselben Zustands).
     let activeFieldEls = new Map();
@@ -311,9 +388,19 @@ class OmpOgrafPanel extends HTMLElement {
         if (typeof sc.maximum === "number") n.max = String(sc.maximum);
         n.value = initial ?? sc.default ?? "";
         wrap.appendChild(n);
-        return { el: wrap, get: () => (n.value === "" ? 0 : Number(n.value)), set: (v) => { n.value = v ?? ""; } };
+        return { el: wrap, get: () => (n.value === "" ? undefined : Number(n.value)), set: (v) => { n.value = v ?? ""; } }; // leer = nicht angegeben, nicht 0
       }
-      if (type === "string") {
+      if (sc.gddType === "color-rrggbb") {
+        const c = document.createElement("input"); c.type = "color"; c.value = initial ?? sc.default ?? "#000000";
+        wrap.appendChild(c);
+        return { el: wrap, get: () => c.value, set: (v) => { c.value = v || "#000000"; } };
+      }
+      if (sc.gddType === "multi-line") {
+        const a = document.createElement("textarea"); a.rows = 3; a.value = initial ?? sc.default ?? "";
+        wrap.appendChild(a);
+        return { el: wrap, get: () => a.value, set: (v) => { a.value = v ?? ""; } };
+      }
+      if (type !== "array" && type !== "object") {
         const t = document.createElement("input"); t.type = "text"; t.value = initial ?? sc.default ?? "";
         wrap.appendChild(t);
         return { el: wrap, get: () => t.value, set: (v) => { t.value = v ?? ""; } };
@@ -332,7 +419,7 @@ class OmpOgrafPanel extends HTMLElement {
         const set = (arr) => { rows.length = 0; list.innerHTML = ""; (Array.isArray(arr) ? arr : []).forEach(addRow); };
         wrap.append(list, smallBtn(T("kv.addItem"), "", () => addRow(undefined)));
         set(initial ?? sc.default ?? []);
-        return { el: wrap, get: () => rows.map((r) => r.ed.get()), set };
+        return { el: wrap, get: () => rows.map((r) => r.ed.get() ?? 0), set };
       }
       if (type === "object" && sc.properties) {
         const parts = [];
@@ -397,47 +484,9 @@ class OmpOgrafPanel extends HTMLElement {
       label.title = prop.description || key;
       row.appendChild(label);
 
-      const gddType = prop.gddType;
-      const hasEnum = Array.isArray(prop.enum) && prop.enum.length > 0;
-      let input;
-
-      if (hasEnum) {
-        input = document.createElement("select");
-        const labels = prop.enumNames;
-        prop.enum.forEach((v, i) => {
-          const opt = document.createElement("option");
-          opt.value = v;
-          opt.textContent = (labels && labels[i]) || v;
-          input.appendChild(opt);
-        });
-        input.value = prop.default ?? prop.enum[0];
-      } else if (gddType === "color-rrggbb") {
-        input = document.createElement("input");
-        input.type = "color";
-        input.value = prop.default || "#000000";
-      } else if (prop.type === "boolean") {
-        input = document.createElement("input");
-        input.type = "checkbox";
-        input.checked = !!prop.default;
-      } else if (prop.type === "integer" || prop.type === "number") {
-        input = document.createElement("input");
-        input.type = "number";
-        if (prop.type === "integer") input.step = "1";
-        if (typeof prop.minimum === "number") input.min = String(prop.minimum);
-        if (typeof prop.maximum === "number") input.max = String(prop.maximum);
-        input.value = prop.default ?? "";
-      } else if (prop.type === "array" || prop.type === "object") {
-        const ed = makeEditor(prop, prop.default);
-        row.appendChild(ed.el);
-        activeFieldEls.set(key, { el: ed.el, type: prop.type, gddType, editor: ed });
-        return row;
-      } else {
-        input = document.createElement("input");
-        input.type = "text";
-        input.value = prop.default ?? "";
-      }
-      row.appendChild(input);
-      activeFieldEls.set(key, { el: input, type: prop.type, gddType });
+      const ed = makeEditor(prop, prop.default);
+      row.appendChild(ed.el);
+      activeFieldEls.set(key, ed);
       return row;
     }
 
@@ -447,78 +496,88 @@ class OmpOgrafPanel extends HTMLElement {
       if (!tpl) return;
       const props = (tpl.schema && tpl.schema.properties) || {};
       for (const [key, prop] of Object.entries(props)) {
-        fields.appendChild(buildFieldRow(key, prop));
+        fields.appendChild(buildFieldRow(key, prop || {}));
+      }
+      if (!activeFieldEls.size) {
+        const p = document.createElement("p");
+        p.className = "empty";
+        p.textContent = T("ctl.noFields");
+        fields.appendChild(p);
       }
     }
 
     function readFieldData() {
       const data = {};
-      for (const [key, { el, type, editor }] of activeFieldEls) {
-        if (editor) data[key] = editor.get();
-        else if (type === "boolean") data[key] = el.checked;
-        else if (type === "integer" || type === "number") {
-          const n = Number(el.value);
-          data[key] = Number.isNaN(n) ? el.value : n;
-        } else data[key] = el.value;
+      for (const [key, ed] of activeFieldEls) {
+        const v = ed.get();
+        if (v !== undefined) data[key] = v;
       }
       return data;
     }
 
     // Feldwerte aus gespeicherten Ebenen-Daten setzen (Editor öffnen).
     function applyFieldData(data) {
-      for (const [key, { el, type, editor }] of activeFieldEls) {
-        if (!data || !(key in data)) continue;
-        const v = data[key];
-        if (editor) editor.set(v);
-        else if (type === "boolean") el.checked = !!v;
-        else el.value = v ?? "";
-      }
+      for (const [key, ed] of activeFieldEls) if (data && key in data) ed.set(data[key]);
     }
 
     // Ist das gewählte Template on air, zeigt der Editor dessen laufende Daten.
     function loadSelected() {
       const tpl = selectedTemplate();
       renderFields(tpl);
-      const layer = tpl ? layerOf(tpl.id) : null;
+      const layer = currentLayer();
       if (layer) applyFieldData(layer.data);
+      preview?.show(tpl ? tpl.id : "", readFieldData());
       renderControls();
+      renderOnAir();
     }
 
-    select.addEventListener("change", loadSelected);
+    select.addEventListener("change", () => { pickedLayer = null; loadSelected(); });
 
-    search.addEventListener("input", () => {
+    // Jede Änderung an den Feldern (auch Eintrag hinzufügen/entfernen): Vorschau und Kennzeichnung „noch nicht gesendet“ nachziehen.
+    let fieldsChanged = 0;
+    const onFields = () => {
+      cancelAnimationFrame(fieldsChanged);
+      fieldsChanged = requestAnimationFrame(() => { preview?.update(readFieldData()); renderControls(); });
+    };
+    for (const ev of ["input", "change", "click"]) fields.addEventListener(ev, onFields);
+
+    // Auswahlliste nach Suchtext; eine Stelle für Suche und laufende Aktualisierung, damit der Filter bestehen bleibt.
+    function fillOptions() {
       const q = search.value.trim().toLowerCase();
+      const live = new Set(layers.map((l) => l.templateId));
+      const shown = templates.filter((t) => !q || t.label.toLowerCase().includes(q) || t.id.toLowerCase().includes(q));
+      const key = JSON.stringify(shown.map((t) => [t.id, t.label, live.has(t.id)]));
+      // Nur bei Änderung neu bauen, sonst klappt ein offenes Dropdown bei jeder Aktualisierung zu.
+      if (select.dataset.optionsKey === key) return;
+      select.dataset.optionsKey = key;
       const keep = select.value;
-      select.innerHTML = "";
-      for (const t of templates) {
-        if (q && !t.label.toLowerCase().includes(q) && !t.id.toLowerCase().includes(q)) continue;
-        const opt = document.createElement("option");
-        opt.value = t.id;
-        opt.textContent = layerOf(t.id) ? `● ${t.label}` : t.label;
-        select.appendChild(opt);
-      }
-      if ([...select.options].some((o) => o.value === keep)) select.value = keep;
+      select.replaceChildren(...shown.map((t) => new Option(live.has(t.id) ? `● ${t.label}` : t.label, t.id)));
+      if (!shown.length) select.append(new Option(T(templates.length ? "ctl.noMatch" : "ogr.e8bc14"), ""));
+      // Bleibt die Vorlage gewählt, gehören die Felder dem Bediener und werden nicht angefasst.
+      if (shown.some((t) => t.id === keep)) select.value = keep;
       else loadSelected();
-    });
+    }
+    search.addEventListener("input", fillOptions);
 
     showBtn.addEventListener("click", () => {
       const tpl = selectedTemplate();
       if (!tpl || isOff(showBtn)) return;
+      pickedLayer = null;
       call("show", { templateId: tpl.id, data: readFieldData() });
     });
     updateBtn.addEventListener("click", () => {
-      const tpl = selectedTemplate();
-      if (!tpl || !layerOf(tpl.id) || isOff(updateBtn)) return;
-      call("update", { layerId: tpl.id, data: readFieldData() });
+      const l = currentLayer();
+      if (l && !isOff(updateBtn)) call("update", { layerId: l.id, data: readFieldData() });
     });
     continueBtn.addEventListener("click", () => {
-      const tpl = selectedTemplate();
-      if (tpl && layerOf(tpl.id) && !isOff(continueBtn)) call("continue", { layerId: tpl.id });
+      const l = currentLayer();
+      if (l && !isOff(continueBtn)) call("continue", { layerId: l.id });
     });
     hideBtn.addEventListener("click", () => {
-      const tpl = selectedTemplate();
-      if (tpl && layerOf(tpl.id) && !isOff(hideBtn)) call("hide", { layerId: tpl.id });
+      const l = currentLayer();
+      if (l && !isOff(hideBtn)) call("hide", { layerId: l.id });
     });
+    allOffBtn.addEventListener("click", () => call("hide", {}));
 
     const setDisabled = (btn, off) => btn.toggleAttribute("disabled", !!off);
     const isOff = (btn) => btn.hasAttribute("disabled");
@@ -527,58 +586,81 @@ class OmpOgrafPanel extends HTMLElement {
     // air; Update/Aus nur wenn on air; Weiter nur bei mehrstufigen Templates.
     function renderControls() {
       const tpl = selectedTemplate();
-      const layer = tpl ? layerOf(tpl.id) : null;
+      const layer = tpl ? currentLayer() : null;
       // omp-button kennt nur das ATTRIBUT disabled (keine Property) — ein
       // "btn.disabled = true" würde wirkungslos auf dem Host landen.
       setDisabled(showBtn, !tpl || !!layer);
       setDisabled(updateBtn, !layer);
+      const unsent = !!layer && Object.entries(readFieldData()).some(([k, v]) => !same(v, (layer.data || {})[k]));
+      updateBtn.toggleAttribute("active", unsent);
+      updateBtn.title = unsent ? T("ctl.unsent") : T("ogr.83988d");
       setDisabled(hideBtn, !layer);
       // Weiter: nur bei mehrstufigen Templates vorhanden (sonst unsichtbar, der
       // Platz bleibt erhalten) und nur bedienbar, solange on air und noch ein
       // weiterer Schritt existiert.
-      const multi = !!tpl && (tpl.stepCount ?? 1) > 1;
+      const steps = tpl ? tpl.stepCount ?? 1 : 1;
+      const multi = steps > 1 || steps === -1;
       continueBtn.style.visibility = multi ? "visible" : "hidden";
       setDisabled(continueBtn, !layer || !layer.canContinue);
       // Beschriftung bleibt konstant (feste Knopfbreite); der Schritt steht im Zustands-Badge.
-      actionRow.innerHTML = "";
-      for (const a of (tpl && Array.isArray(tpl.actions) ? tpl.actions : [])) {
-        const ab = document.createElement("omp-button");
-        ab.textContent = a.name || a.id;
-        if (a.description) ab.title = a.description;
-        ab.addEventListener("click", () => { if (layerOf(tpl.id) && !isOff(ab)) call("action", { layerId: tpl.id, id: a.id }); });
-        setDisabled(ab, !layer);
-        actionRow.append(ab);
+      // Aktionsknöpfe nur bei anderer Vorlage neu bauen: ein Neubau während des Klicks verschluckt ihn.
+      const acts = tpl && Array.isArray(tpl.actions) ? tpl.actions : [];
+      const actsKey = JSON.stringify([tpl && tpl.id, acts]);
+      if (actionRow.dataset.key !== actsKey) {
+        actionRow.dataset.key = actsKey;
+        actionRow.replaceChildren(...acts.map((a) => {
+          const ab = document.createElement("omp-button");
+          ab.textContent = a.name || a.id;
+          if (a.description) ab.title = a.description;
+          ab.addEventListener("click", () => {
+            const l = currentLayer();
+            if (l && !isOff(ab)) call("action", { layerId: l.id, id: a.id });
+          });
+          return ab;
+        }));
       }
+      for (const ab of actionRow.children) setDisabled(ab, !layer);
       targetName.textContent = tpl ? tpl.label : T("ogr.98b54b");
-      targetBadge.textContent = layer ? T("x.onair") + (multi ? T("x.step") + (layer.step + 1) + "/" + layer.stepCount : "") : T("x.off");
+      targetBadge.textContent = layer ? T("x.onair") + (multi ? T("x.step") + stepText(layer) : "") : T("x.off");
       targetBadge.className = layer ? "badge live" : "badge";
+    }
+
+    const stepText = (l) => (l.step + 1) + (l.stepCount > 0 ? "/" + l.stepCount : "");
+
+    function renderStatus() {
+      const bad = failure || (online ? "" : T("ctl.offline"));
+      status.className = bad ? "status bad" : "status";
+      statusDot.className = layers.length ? "dot live" : "dot";
+      statusText.textContent = bad || (layers.length ? T("ctl.onairNow") + layers.map((l) => l.label).join(", ") : T("ctl.nothing"));
+      statusText.title = statusText.textContent;
+      fpsText.textContent = render && render.active && layers.length ? T("ctl.fps", { n: Math.round(render.fps) }) : "";
+      fpsText.title = render ? T("ctl.fpsTip", { c: Math.round(render.changedFps) }) : "";
     }
 
     // On-Air-Liste: Klick auf eine Zeile öffnet die Grafik im Editor.
     function renderOnAir() {
-      const key = JSON.stringify(layers.map((l) => [l.id, l.step, l.stepCount]));
-      if (onair.dataset.key === key + "|" + select.value) return;
-      onair.dataset.key = key + "|" + select.value;
-      onair.innerHTML = "";
-      if (layers.length === 0) return;
-      const title = document.createElement("div");
-      title.className = "onair-title";
-      title.textContent = T("ogr.79eed3") + layers.length + ")";
-      onair.appendChild(title);
+      const cur = currentLayer();
+      const key = JSON.stringify([cur && cur.id, layers.map((l) => [l.id, l.label, l.step, l.stepCount])]);
+      if (onair.dataset.key === key) return;
+      onair.dataset.key = key;
+      onairTitle.textContent = layers.length ? T("ogr.79eed3") + layers.length + ")" : T("ctl.nothing");
+      allOffBtn.disabled = !layers.length;
+      onair.replaceChildren();
       for (const l of layers) {
         const row = document.createElement("div");
-        row.className = "layer-row" + (l.id === select.value ? " selected" : "");
+        row.className = "layer-row" + (cur && l.id === cur.id ? " selected" : "");
         row.title = T("ogr.25b279");
         const dot = document.createElement("span");
         dot.className = "dot";
         const name = document.createElement("span");
         name.className = "name";
         name.textContent = l.label;
+        if (l.id !== l.templateId) name.textContent += ` · ${T("ctl.layer")}${l.id}`;
         row.append(dot, name);
-        if (l.stepCount > 1) {
+        if (l.stepCount > 1 || l.stepCount === -1) {
           const st = document.createElement("span");
           st.className = "step";
-          st.textContent = T("ogr.398d8a") + (l.step + 1) + "/" + l.stepCount;
+          st.textContent = T("ogr.398d8a") + stepText(l);
           row.appendChild(st);
         }
         const off = document.createElement("button");
@@ -590,66 +672,52 @@ class OmpOgrafPanel extends HTMLElement {
         });
         row.appendChild(off);
         row.addEventListener("click", () => {
+          pickedLayer = l.id;
           if (![...select.options].some((o) => o.value === l.templateId)) {
             search.value = "";
+            fillOptions();
           }
           select.value = l.templateId;
           loadSelected();
-          renderOnAir();
         });
         onair.appendChild(row);
       }
     }
 
+    const param = async (name) => {
+      const r = await fetch(`/api/v1/nodes/${nodeId}/params/${name}`);
+      if (!r.ok) throw new Error(String(r.status));
+      return (await r.json()).value;
+    };
+    // Die Vorlagenliste ist groß (alle Schemas) und ändert sich selten: nur alle 30 s, der On-Air-Zustand alle 2 s.
+    const TEMPLATES_MS = 30000;
+    let seq = 0;
     const refresh = async () => {
-      const [templatesRes, layersRes] = await Promise.all([
-        fetch(`/api/v1/nodes/${nodeId}/params/templates`),
-        fetch(`/api/v1/nodes/${nodeId}/params/layers`),
-      ]);
-      if (!templatesRes.ok) return;
-      templates = (await templatesRes.json()).value || [];
-      layers = layersRes.ok ? (await layersRes.json()).value || [] : [];
-
-      // Optionen nur neu bauen, wenn sich Template-Liste oder On-Air-
-      // Status tatsächlich geändert haben (sonst würde ein offenes
-      // Dropdown bei jedem 2s-Poll unter dem Cursor zuklappen — gleiches
-      // Muster wie omp-video-mixer-me/ui/bundle.js#keyerSourceSelect).
-      const onAirIds = layers.map((l) => l.id);
-      const optionsKey = JSON.stringify({ ids: templates.map((t) => t.id), onAirIds });
-      if (select.dataset.optionsKey !== optionsKey) {
-        select.dataset.optionsKey = optionsKey;
-        const keep = select.value;
-        select.innerHTML = "";
-        if (templates.length === 0) {
-          const empty = document.createElement("option");
-          empty.value = "";
-          empty.textContent = T("ogr.e8bc14");
-          select.appendChild(empty);
-        }
-        for (const t of templates) {
-          const opt = document.createElement("option");
-          opt.value = t.id;
-          opt.textContent = onAirIds.includes(t.id) ? `● ${t.label}` : t.label;
-          select.appendChild(opt);
-        }
-        if ([...select.options].some((o) => o.value === keep)) {
-          select.value = keep;
-          // Wurde die Grafik gerade erst gezeigt oder ausgeblendet, passen
-          // nur die Knöpfe an — die Felder gehören dem Bediener.
-        } else {
-          loadSelected();
-        }
+      const my = ++seq;
+      try {
+        const needTemplates = Date.now() - templatesAt > TEMPLATES_MS;
+        const [t, l, r] = await Promise.all([needTemplates ? param("templates") : null, param("layers"), param("render").catch(() => null)]);
+        if (t) { templates = t || []; templatesAt = Date.now(); }
+        if (my !== seq) return; // eine neuere Abfrage läuft schon, ihr Stand zählt
+        layers = l || [];
+        render = r;
+        online = true;
+      } catch {
+        if (my !== seq) return;
+        online = false;
       }
-
-      const isLive = layers.length > 0;
-      statusDot.className = isLive ? "dot live" : "dot";
-      statusText.textContent = isLive ? "On Air: " + layers.map((l) => l.label).join(", ") : "Aus";
+      // zeigt ein anderer Bediener eine unbekannte (neue) Vorlage, Liste sofort nachladen
+      if (online && templatesAt && layers.some((x) => !templates.some((y) => y.id === x.templateId)) && Date.now() - templatesAt > 3000) templatesAt = 0;
+      fillOptions();
+      renderStatus();
       renderControls();
       renderOnAir();
     };
 
     refresh();
-    this._interval = setInterval(refresh, 2000);
+    this._interval = setInterval(() => { if (!document.hidden) refresh(); }, 2000);
+    this._onVisible = () => { if (!document.hidden) refresh(); };
+    document.addEventListener("visibilitychange", this._onVisible);
 
     const ssePath = (() => {
       const token = localStorage.getItem("omp-auth-token");
@@ -669,6 +737,7 @@ class OmpOgrafPanel extends HTMLElement {
 
   disconnectedCallback() {
     clearInterval(this._interval);
+    document.removeEventListener("visibilitychange", this._onVisible);
     if (this._es) this._es.close();
   }
 }

@@ -1,4 +1,4 @@
-//! Fill und Key eines externen Keyers zu einem AYUV-Bild mit Alpha verbinden, gepaart nach **Zeitstempel**.
+//! Fill und Key eines externen Keyers zu einem AYUV-Bild mit Alpha verbinden, gepaart nach **Ursprungszeit**.
 //!
 //! `alphacombine` paart nach Reihenfolge: beginnt einer der beiden Leser ein Bild später oder verwirft er eines, bleibt die
 //! Key-Ebene dauerhaft gegen den Fill versetzt. Hier wartet ein Bild auf sein Gegenstück; hat es keines, entfällt es.
@@ -29,6 +29,13 @@ fn pts(b: &gst::Buffer) -> u64 {
     b.pts().map_or(0, |t| t.nseconds())
 }
 
+/// Woran Fill und Key sich erkennen: die Ursprungszeit aus dem MXL-Index. Jeder der beiden Leser bestimmt seine Latenz selbst;
+/// unterscheiden sie sich um ganze Bilder, trägt dasselbe Bild zwei verschiedene Zeitstempel und der Key liefe dauerhaft
+/// versetzt (am 2027-01-01 nach einer Pause der Grafik gemessen: 1 bis 2 Bilder). Ohne Stempel zählt der Zeitstempel.
+fn identity(b: &gst::Buffer) -> u64 {
+    crate::pipeline::origin_tai(b).unwrap_or_else(|| pts(b))
+}
+
 /// Wie viele Bilder nach dem Zeitstempel `last` überfällig sind; eine halbe Bilddauer Verspätung ist erlaubt.
 fn overdue(now: u64, last: u64, lag: u64, period: u64) -> u64 {
     now.saturating_sub(last + lag + period / 2) / period
@@ -43,7 +50,7 @@ impl Pairs {
             side.pop_front();
         }
         let mut out = Vec::new();
-        while let (Some(f), Some(k)) = (self.fill.front().map(pts), self.key.front().map(pts)) {
+        while let (Some(f), Some(k)) = (self.fill.front().map(identity), self.key.front().map(identity)) {
             if f.abs_diff(k) < period / 2 {
                 out.extend(self.fill.pop_front().zip(self.key.pop_front()));
             } else if f < k {
@@ -174,6 +181,26 @@ mod tests {
         }
         let got: Vec<_> = got.iter().map(|(f, k)| (pts(f) / 40_000_000, pts(k) / 40_000_000)).collect();
         assert_eq!(got, [(2, 2), (3, 3), (5, 5)]);
+    }
+
+    #[test]
+    fn paart_nach_ursprung_wenn_die_leser_verschiedene_latenz_haben() {
+        gst::init().unwrap();
+        // Bild `n` aus dem Fluss, vom Leser um `late` Bilder später gestempelt.
+        let read = |n: u64, late: u64| {
+            let mut b = frame(n + late, 0);
+            let origin = gst::ClockTime::from_mseconds(1_000_000 + n * 40);
+            gst::ReferenceTimestampMeta::add(b.make_mut(), &omp_mediaio::mxl::tai_reference_caps(), origin, gst::ClockTime::NONE);
+            b
+        };
+        let mut p = Pairs::default();
+        let mut got = Vec::new();
+        for n in 0..5 {
+            got.extend(p.add(false, read(n, 1), 40_000_000));
+            got.extend(p.add(true, read(n, 3), 40_000_000));
+        }
+        assert_eq!(got.len(), 5);
+        assert!(got.iter().all(|(f, k)| identity(f) == identity(k)));
     }
 
     #[test]

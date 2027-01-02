@@ -5,9 +5,9 @@
 //! OGraf v1 kennt keine Zonen (Spezifikation gelesen); das ist eine Erweiterung, andere Systeme ignorieren die Attribute.
 //! Alle Werte sind auf die Seitengröße normiert (0..1, links oben), `o` ist die Deckkraft des Elements (0..1).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use omp_node_sdk::RawResponse;
 use serde::{Deserialize, Serialize};
@@ -39,9 +39,23 @@ struct Report {
     zones: Vec<Zone>,
 }
 
-/// Ebene → Zonen. Klein (wenige Ebenen, wenige Zonen), ein Mutex genügt.
+/// So lange werden frühere Meldungen aufgehoben (Obergrenze der Verzögerung in [`ZoneStore::layer_at`]).
+const HISTORY: Duration = Duration::from_millis(1500);
+
+/// Meldungen einer Ebene, älteste zuerst; eine leere Liste heißt „Ebene weg“.
+type Reports = VecDeque<(Instant, Vec<Zone>)>;
+
+/// Ebene → Zonen mit kurzem Verlauf. Klein (wenige Ebenen, wenige Zonen), ein Mutex genügt.
 #[derive(Clone, Default)]
-pub struct ZoneStore(Arc<Mutex<BTreeMap<String, (Vec<Zone>, Instant)>>>);
+pub struct ZoneStore(Arc<Mutex<BTreeMap<String, Reports>>>);
+
+/// Hängt eine Meldung an; vom Verlauf bleibt das Jüngste vor `HISTORY` stehen (es galt zu dieser Zeit noch).
+fn push(list: &mut Reports, now: Instant, zones: Vec<Zone>) {
+    list.push_back((now, zones));
+    while list.get(1).is_some_and(|(t, _)| now.duration_since(*t) > HISTORY) {
+        list.pop_front();
+    }
+}
 
 impl ZoneStore {
     /// Übernimmt eine Meldung der Harness-Seite. Ungültige oder nicht endliche Werte werden verworfen (Fehlertext).
@@ -52,7 +66,11 @@ impl ZoneStore {
         }
         let mut map = self.0.lock().expect("lock poisoned");
         if r.remove || r.zones.is_empty() {
-            map.remove(&r.layer);
+            if let Some(list) = map.get_mut(&r.layer) {
+                push(list, Instant::now(), Vec::new());
+            }
+            // Längst verschwundene Ebenen vergessen.
+            map.retain(|_, l| l.back().is_some_and(|(t, z)| !z.is_empty() || t.elapsed() < HISTORY));
             return Ok(());
         }
         let ok = r.zones.iter().all(|z| {
@@ -61,36 +79,28 @@ impl ZoneStore {
         if !ok || r.zones.len() > 32 {
             return Err("zones: ungueltige Zone".into());
         }
-        map.insert(r.layer, (r.zones, Instant::now()));
+        push(map.entry(r.layer).or_default(), Instant::now(), r.zones);
         Ok(())
-    }
-
-    /// Eine Ebene vergessen (Node blendet sie aus).
-    pub fn clear(&self, layer: &str) {
-        self.0.lock().expect("lock poisoned").remove(layer);
-    }
-
-    pub fn clear_all(&self) {
-        self.0.lock().expect("lock poisoned").clear();
     }
 
     /// `{ "<layerId>": [ {id,x,y,w,h,o}, … ] }`
     pub fn to_json(&self) -> Value {
         let map = self.0.lock().expect("lock poisoned");
-        let zones: BTreeMap<&String, &Vec<Zone>> = map.iter().map(|(k, (z, _))| (k, z)).collect();
+        let zones: BTreeMap<&String, &Vec<Zone>> = map.iter().filter_map(|(k, l)| Some((k, &l.back()?.1))).filter(|(_, z)| !z.is_empty()).collect();
         serde_json::to_value(zones).unwrap_or(Value::Null)
     }
 
     /// Zonen einer Ebene (Kopie).
     #[cfg(test)]
     pub fn layer(&self, layer: &str) -> Vec<Zone> {
-        self.layer_seen(layer).0
+        self.layer_at(layer, Duration::ZERO).0
     }
 
-    /// Zonen einer Ebene und der Zeitpunkt, an dem der Node die letzte Meldung der Seite erhielt (für die Nachlaufmessung).
-    pub fn layer_seen(&self, layer: &str) -> (Vec<Zone>, Option<Instant>) {
-        match self.0.lock().expect("lock poisoned").get(layer) {
-            Some((z, t)) => (z.clone(), Some(*t)),
+    /// Zonen einer Ebene, wie sie vor `delay` galten, und der Zeitpunkt dieser Meldung (für die Nachlaufmessung).
+    pub fn layer_at(&self, layer: &str, delay: Duration) -> (Vec<Zone>, Option<Instant>) {
+        let map = self.0.lock().expect("lock poisoned");
+        match map.get(layer).and_then(|l| l.iter().rev().find(|(t, _)| t.elapsed() >= delay)) {
+            Some((t, z)) => (z.clone(), Some(*t)),
             None => (Vec::new(), None),
         }
     }

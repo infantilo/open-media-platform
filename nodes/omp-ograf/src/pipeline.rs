@@ -1,15 +1,12 @@
 //! GStreamer-Pipeline von `omp-ograf` (K5-Teil-1, `docs/END-GOAL-
 //! FEATURES.md` §5.3/§5.4): `wpesrc` (Variante A, Go-Entscheidung aus
 //! K5-Teil-0, `docs/decisions.md` 2026-07-15) rendert die Harness-Seite
-//! (`ui/harness.html`, von `templates.rs` ausgeliefert), ein `tee`
-//! verteilt an zwei MXL-Ausgänge:
+//! (`ui/harness.html`, von `templates.rs` ausgeliefert), die Ausgangs-Brücke
+//! (`spawn_output_bridge`, Wandlung in `v210.rs`) speist zwei MXL-Ausgänge:
 //!
-//! - **Fill** (`video/v210`, unverändert `omp_mediaio::mxl::
-//!   MxlVideoOutput`): das eigentliche Bild.
-//! - **Key** (ebenfalls `video/v210`, aber aus dem BGRA-Alpha-Byte pro
-//!   Pixel gewonnen — s. `spawn_alpha_key_bridge` unten für die
-//!   Begründung des Fallbacks "getrennte Fill+Key-Flows" statt eines
-//!   nativen `video/v210a`-Einzelflows).
+//! - **Fill** (`video/v210`): das eigentliche Bild, gerade Alpha.
+//! - **Key** (ebenfalls `video/v210`): die Alpha-Ebene als Helligkeit (Begründung
+//!   der getrennten Fill+Key-Flows statt `video/v210a`: s. `spawn_output_bridge`).
 //!
 //! Steuerung (`show`/`hide`) läuft über `wpesrc`s `run-javascript`-Action
 //! ins geladene `window.omp` (s. `ui/harness.html`) — fire-and-forget,
@@ -69,6 +66,27 @@ pub struct Config {
 /// (mit Warnung), damit eine ausbleibende Meldung den Node nicht stumm legt.
 const SCRIPT_READY_TIMEOUT: Duration = Duration::from_secs(20);
 
+/// Lebenszeichen der Seite: alle `PING_EVERY` führt sie einen kleinen Aufruf aus, dessen Antwort `script_ready` wieder setzt.
+/// Bleiben `MAX_MISSED_PINGS` Antworten hintereinander aus, führt der Renderer keine Befehle mehr aus (am 2027-01-01 nach einem
+/// Rollen-Neustart beobachtet: Bilder liefen mit 25/s weiter, jedes Einblenden blieb wirkungslos).
+const PING_EVERY: Duration = Duration::from_secs(3);
+const MAX_MISSED_PINGS: u32 = 10;
+/// Ab so vielen ausgebliebenen Antworten steht eine Warnung im Log. Beendet wird erst bei `MAX_MISSED_PINGS`: mit 3 (9 s)
+/// endete der Node im Betrieb zweimal (2027-01-02), ohne dass ein Hänger belegt war.
+const WARN_MISSED_PINGS: u32 = 3;
+const PING_JS: &str = "fetch('/ograf-ready', { method: 'POST' }).catch(() => {})";
+/// Während gerendert wird, antwortet die Seite erst aus dem Bildtakt heraus: bleibt der stehen, laufen Skript und Befehle
+/// weiter, die Grafik friert aber ein (am 2027-01-02 mitten in einer PIP-Rückfahrt: Fenster blieb groß). Im Leerlauf
+/// (Pipeline angehalten) gibt es keinen Bildtakt, dort gilt `PING_JS`.
+const FRAME_PING_JS: &str = "requestAnimationFrame(() => { fetch('/ograf-ready', { method: 'POST' }).catch(() => {}) })";
+/// Beim Rendern früher beenden: ein stehendes Bild ist auf Sendung sichtbar.
+const MAX_MISSED_FRAME_PINGS: u32 = 5;
+
+/// Zahl der hintereinander ausgebliebenen Antworten nach einer Runde.
+fn missed_pings(missed: u32, answered: bool) -> u32 {
+    if answered { 0 } else { missed + 1 }
+}
+
 /// Darf `run-javascript` aufgerufen werden? `first_frame` allein genügt nicht: `wpesrc` kann (leere) Bilder liefern,
 /// bevor das Modul-Skript der Seite lief — ein Befehl dann geht ohne Fehlermeldung verloren.
 fn page_accepts_commands(first_frame: bool, script_ready: bool, since_first_frame: Duration) -> bool {
@@ -112,20 +130,92 @@ pub enum Command {
     },
 }
 
-/// Wartet bis `at_utc_ms` (abzüglich Render-Latenz); längstens 5 s, damit ein falscher Zeitstempel die Pipeline nie blockiert.
-fn wait_until_utc_ms(at_utc_ms: i64) {
-    // Standard 110 ms: gemessen 2026-10-29 (Dev-Rechner, 720p/25, Vorlage „subtitle“): das erste sichtbare Bild folgt dem Befehl ca. 118 ms
-    // später; mit diesem Abzug lag es bei −20…+31 ms um die Sollzeit (`tools/ograf-frame-e2e`). Je Rechner nachmessen.
-    let latency: i64 = std::env::var("OMP_OGRAF_RENDER_LATENCY_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(110);
-    let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
-    let wait = at_utc_ms - latency - now_ms;
-    if wait > 0 {
-        std::thread::sleep(Duration::from_millis(wait.min(5000) as u64));
+/// Vorlauf (ms), um den ein zeitgenauer Befehl früher abgeschickt wird.
+// Standard 110 ms: gemessen 2026-10-29 (Dev-Rechner, 720p/25, Vorlage „subtitle“): das erste sichtbare Bild folgt dem Befehl ca. 118 ms
+// später; mit diesem Abzug lag es bei −20…+31 ms um die Sollzeit (`tools/ograf-frame-e2e`). Je Rechner nachmessen.
+fn render_latency_ms() -> i64 {
+    std::env::var("OMP_OGRAF_RENDER_LATENCY_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(110)
+}
+
+fn utc_now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+}
+
+/// Ein Zeitstempel darf höchstens so weit in der Zukunft liegen (falsche Uhr beim Absender).
+const MAX_LEAD_MS: i64 = 5000;
+
+/// Anstehende Befehle nach Fälligkeit. Ein vorgemerkter Befehl hält andere Ebenen nicht auf; innerhalb einer Ebene bleibt die
+/// Reihenfolge erhalten. Ein sofortiges Ausblenden verwirft, was für die Ebene noch ansteht (sonst blitzte sie kurz auf).
+#[derive(Default)]
+struct Schedule {
+    list: Vec<(i64, Command)>,
+}
+
+impl Command {
+    /// Ebene des Befehls; `None` = alle.
+    fn layer(&self) -> Option<&str> {
+        match self {
+            Command::Show { layer_id, .. } | Command::Update { layer_id, .. } | Command::Continue { layer_id, .. } | Command::Action { layer_id, .. } => Some(layer_id),
+            Command::Hide { layer_id } => layer_id.as_deref(),
+            Command::At { inner, .. } => inner.layer(),
+        }
     }
+}
+
+impl Schedule {
+    fn add(&mut self, command: Command, now: i64, latency: i64) {
+        let (due, command) = match command {
+            Command::At { at_utc_ms, inner } => ((at_utc_ms - latency).clamp(now, now + MAX_LEAD_MS), *inner),
+            other => (now, other),
+        };
+        let layer = command.layer().map(str::to_string);
+        let touches = |c: &Command| layer.is_none() || c.layer().is_none() || c.layer() == layer.as_deref();
+        if matches!(command, Command::Hide { .. }) && due <= now {
+            self.list.retain(|(_, c)| !touches(c));
+        }
+        let due = self.list.iter().filter(|(_, c)| touches(c)).map(|(d, _)| *d).fold(due, i64::max);
+        self.list.push((due, command));
+    }
+
+    fn next_due(&self) -> Option<i64> {
+        self.list.iter().map(|(d, _)| *d).min()
+    }
+
+    fn take_due(&mut self, now: i64) -> Option<Command> {
+        let due = self.next_due().filter(|d| *d <= now)?;
+        let i = self.list.iter().position(|(d, _)| *d == due)?;
+        Some(self.list.remove(i).1)
+    }
+
+    fn has_show(&self) -> bool {
+        self.list.iter().any(|(_, c)| matches!(c, Command::Show { .. }))
+    }
+}
+
+/// PID des WebKit-Prozesses dieses Nodes (Kindprozess `WPEWebProcess`).
+fn renderer_pid() -> Option<u32> {
+    let me = std::process::id().to_string();
+    std::fs::read_dir("/proc").ok()?.flatten().find_map(|e| {
+        let pid: u32 = e.file_name().to_str()?.parse().ok()?;
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        let (head, rest) = stat.rsplit_once(')')?;
+        (head.ends_with("(WPEWebProcess") && rest.split_whitespace().nth(1) == Some(me.as_str())).then_some(pid)
+    })
+}
+
+/// Lebt der Prozess noch (kein Zombie)?
+fn process_alive(pid: u32) -> bool {
+    std::fs::read_to_string(format!("/proc/{pid}/stat"))
+        .ok()
+        .and_then(|s| s.rsplit_once(')').map(|(_, r)| !matches!(r.trim_start().chars().next(), Some('Z' | 'X') | None)))
+        .unwrap_or(false)
 }
 
 pub enum Event {
     Error(String),
+    /// Ohne Neustart geht es nicht weiter (Renderer abgestürzt, Pipeline-Fehler): `main` beendet den Prozess, der Launcher
+    /// startet ihn neu und spielt den Zustand samt stehender Grafiken zurück.
+    Fatal(String),
 }
 
 #[derive(Debug)]
@@ -135,6 +225,13 @@ impl std::fmt::Display for PipelineError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.0)
     }
+}
+
+/// Takt, in dem `wpesrc` Bilder vom Renderer abholt; Vorgabe ist die Ausgabebildrate. Mit 50/s kommen bewegte Inhalte
+/// gleichmäßiger an (bei 25/s etwa 20 verschiedene Bilder je Sekunde, gemessen 2027-01-01), ohne Grafikkarte kostet das
+/// aber CPU, die auf kleinen Rechnern dem Steuerteil fehlt. `OMP_OGRAF_RENDER_FPS` ändert den Wert (25…60).
+fn render_fps() -> i32 {
+    std::env::var("OMP_OGRAF_RENDER_FPS").ok().and_then(|v| v.trim().parse::<i32>().ok()).filter(|v| (25..=60).contains(v)).unwrap_or(25)
 }
 
 fn bgra_caps(width: u32, height: u32) -> gst::Caps {
@@ -154,171 +251,55 @@ fn v210_caps(width: u32, height: u32) -> gst::Caps {
         .field("format", "v210")
         .field("width", width as i32)
         .field("height", height as i32)
+        .field("framerate", gst::Fraction::new(FRAMERATE_NUMERATOR as i32, FRAMERATE_DENOMINATOR as i32))
         .build()
 }
 
-/// Zustand der Frame-Wiederholungs-Erkennung (s. `dedupe_convert`).
-#[derive(Default)]
-struct DedupeState {
-    last_in: Vec<u8>,
-    last_out: Option<gst::Buffer>,
+/// Was die Ausgangs-Brücke über das zuletzt ausgelieferte Bild weiß (Pausieren nach `hide`, Anzeige im Panel).
+pub struct RenderStats {
+    /// Unmittelbar aufeinanderfolgende vollständig durchsichtige Bilder (0 = etwas ist zu sehen). Startet mit 1: vor dem ersten Bild ist nichts zu sehen.
+    blank_run: AtomicU64,
+    /// Bilder je Sekunde vom Renderer bzw. davon mit geändertem Inhalt (Zehntel, letzte volle Sekunde).
+    fps10: AtomicU64,
+    changed10: AtomicU64,
+    /// Läuft die Pipeline (false = pausiert, nichts auf Sendung)?
+    active: AtomicBool,
 }
 
-/// `videoconvert ! capsfilter(out_caps)` mit Überspringen unveränderter
-/// Frames (Nutzerauftrag 2026-10-01, "ograf braucht kaum CPU"): ein
-/// HTML-Renderer liefert auch bei stehendem Bild 30 Frames/s, und die
-/// Wandlung BGRA→v210 kostet ~8 ms/Frame — pro Ausgang. Ist der Eingangs-
-/// Frame byte-identisch zum vorigen, wird die Wandlung gespart und stattdessen
-/// der zuletzt gewandelte Frame (flache Kopie, eigene Zeitstempel) erneut
-/// ausgeliefert; ein Vergleich (memcmp über 3,7 MB) kostet <1 ms. Stehende
-/// Grafiken, Uhren (ändern sich einmal pro Sekunde) und Pausen kosten so
-/// fast nichts, nur echte Bewegung rechnet.
+impl Default for RenderStats {
+    fn default() -> Self {
+        RenderStats { blank_run: AtomicU64::new(1), fps10: AtomicU64::new(0), changed10: AtomicU64::new(0), active: AtomicBool::new(true) }
+    }
+}
+
+impl RenderStats {
+    pub fn to_json(&self) -> Value {
+        let active = self.active.load(Ordering::Relaxed); // `visible`: im Ausgangsbild ist mindestens ein Bildpunkt zu sehen
+        let rate = |v: &AtomicU64| if active { v.load(Ordering::Relaxed) as f64 / 10.0 } else { 0.0 };
+        serde_json::json!({ "active": active, "fps": rate(&self.fps10), "changedFps": rate(&self.changed10), "visible": active && self.blank_run.load(Ordering::SeqCst) == 0 })
+    }
+}
+
+/// Ausgangs-Brücke: holt das gerenderte Bild (BGRA) ab, wandelt es in **einem** Durchgang in Fill und Key (`v210.rs`, nur
+/// geänderte Zeilen) und speist beide als v210 in je ein `appsrc`. Beide Ausgänge stammen dadurch immer aus demselben Bild.
 ///
-/// Mechanik: Probe am Sink-Pad des `videoconvert` verwirft den identischen
-/// Frame und schiebt die gemerkte Ausgabe stattdessen aus demselben Thread
-/// auf das Src-Pad (vor dem ersten gewandelten Frame gibt es noch keine
-/// gemerkte Ausgabe, dann läuft die normale Wandlung).
-fn dedupe_convert(
+/// **Warum nicht nativ `video/v210a`:** `third_party/mxl/lib/internal/src/FlowParser.cpp` kodiert `v210a` als zwei Rohbyte-
+/// Ebenen in einem Grain (Fill v210-gepackt + Key mit 10 Bit/Pixel, 3 Pixel je 32-Bit-Wort). Zwei normale `video/v210`-Flows
+/// entsprechen klassischem Fill/Key; der Mischer setzt beide zusammen (`docs/decisions.md` 2026-07-15 K5-Teil-0).
+///
+/// Zwei Live-Funde (`docs/decisions.md` 2026-07-16), die hier weiter gelten:
+/// - `appsink` mit `async=false`, abgeholt per `try_pull_sample` aus einem eigenen Thread: ein `new_sample`-Callback auf dem
+///   Streaming-Thread ließ alle Senken dauerhaft in `gst_base_sink_wait_preroll()` hängen.
+/// - `appsrc` mit `is-live=false`: eine „live“-Quelle liefert in PAUSED nichts, der Sink dahinter erreicht nie PLAYING.
+fn spawn_output_bridge(
     pipeline: &gst::Pipeline,
-    label: &str,
-    out_caps: gst::Caps,
-) -> Result<(gst::Element, gst::Element), PipelineError> {
-    let convert = gst::ElementFactory::make("videoconvert")
-        .build()
-        .map_err(|e| PipelineError(format!("videoconvert ({label}): {e}")))?;
-    let caps = gst::ElementFactory::make("capsfilter")
-        .property("caps", out_caps)
-        .build()
-        .map_err(|e| PipelineError(format!("capsfilter ({label}): {e}")))?;
-    pipeline
-        .add(&convert)
-        .and_then(|()| pipeline.add(&caps))
-        .map_err(|e| PipelineError(format!("add {label} convert: {e}")))?;
-    convert
-        .link(&caps)
-        .map_err(|e| PipelineError(format!("link {label} convert: {e}")))?;
-
-    let state = Arc::new(std::sync::Mutex::new(DedupeState::default()));
-    let sink_pad = convert.static_pad("sink").expect("videoconvert has a sink pad");
-    let src_pad = convert.static_pad("src").expect("videoconvert has a src pad");
-
-    // Ausgabe merken (auch die selbst eingespeisten Duplikate — gleiche Daten).
-    let out_state = state.clone();
-    src_pad.add_probe(gst::PadProbeType::BUFFER, move |_pad, info| {
-        if let Some(gst::PadProbeData::Buffer(buffer)) = &info.data {
-            out_state.lock().expect("dedupe lock").last_out = Some(buffer.clone());
-        }
-        gst::PadProbeReturn::Ok
-    });
-
-    let push_pad = src_pad.clone();
-    sink_pad.add_probe(gst::PadProbeType::BUFFER, move |_pad, info| {
-        let Some(gst::PadProbeData::Buffer(buffer)) = &info.data else {
-            return gst::PadProbeReturn::Ok;
-        };
-        let Ok(map) = buffer.map_readable() else {
-            return gst::PadProbeReturn::Ok;
-        };
-        let cached = {
-            let mut st = state.lock().expect("dedupe lock");
-            if st.last_out.is_some() && st.last_in.as_slice() == map.as_slice() {
-                st.last_out.clone()
-            } else {
-                st.last_in.clear();
-                st.last_in.extend_from_slice(map.as_slice());
-                // Bis die Wandlung dieses Frames fertig ist, gibt es keine
-                // gültige Ausgabe zu diesem Eingang.
-                st.last_out = None;
-                None
-            }
-        };
-        let (pts, dts, duration) = (buffer.pts(), buffer.dts(), buffer.duration());
-        drop(map);
-        match cached {
-            Some(out) => {
-                let mut dup = out.copy(); // flach: teilt den Speicher, nur Metadaten neu
-                {
-                    let d = dup.get_mut().expect("fresh copy is writable");
-                    d.set_pts(pts);
-                    d.set_dts(dts);
-                    d.set_duration(duration);
-                }
-                let _ = push_pad.push(dup);
-                gst::PadProbeReturn::Handled
-            }
-            None => gst::PadProbeReturn::Ok,
-        }
-    });
-
-    Ok((convert, caps))
-}
-
-fn gray8_caps(width: u32, height: u32) -> gst::Caps {
-    gst::Caps::builder("video/x-raw")
-        .field("format", "GRAY8")
-        .field("width", width as i32)
-        .field("height", height as i32)
-        .field(
-            "framerate",
-            gst::Fraction::new(FRAMERATE_NUMERATOR as i32, FRAMERATE_DENOMINATOR as i32),
-        )
-        .build()
-}
-
-/// Alpha-Key-Brücke: liest BGRA-Puffer vom `tee`-Zweig, extrahiert das
-/// Alpha-Byte jedes Pixels in einen neuen GRAY8-Puffer, speist ihn in ein
-/// `appsrc` — dasselbe Thread-Pull/-Push-Muster wie `omp_mediaio::mxl`s
-/// eigene `write_loop`/`read_loop` (kein neues Verfahren erfunden).
-///
-/// **Warum nicht nativ `video/v210a`:** `third_party/mxl/lib/internal/
-/// src/FlowParser.cpp` kodiert `v210a` als **zwei Rohbyte-Ebenen** in
-/// einem Grain (Fill-Ebene v210-gepackt + Key-Ebene mit 10 Bit/Pixel, 3
-/// Pixel pro 32-Bit-Wort) — kein GStreamer-`GstVideoFormat` erzeugt
-/// dieses spezifische Byte-Layout aus einer normalen BGRA/RGBA-Quelle,
-/// ein eigener Packer wäre eine substanzielle Neuentwicklung jenseits
-/// von Teil 1 (per Live-Prüfung von `FlowParser.cpp` festgestellt, nicht
-/// angenommen, s. `docs/decisions.md` 2026-07-15 K5-Teil-0). Deshalb der
-/// im Design-Dokument selbst vorgesehene Fallback: zwei normale
-/// `video/v210`-Flows (Fill + Key), exakt wie klassisches Broadcast-
-/// Keying es ohnehin kennt — Teil 2 (Mixer-DSK-Anschluss) compositiert
-/// beide zusammen.
-///
-/// **Bekannte Grenze:** GRAY8-Zeilenlänge wird als `width` angenommen
-/// (keine Stride-Auffüllung) — für BGRA gilt das immer (4 Byte/Pixel,
-/// von Natur aus 4-Byte-ausgerichtet), für GRAY8 nur bei `width % 4 ==
-/// 0`. `Pipeline::build` prüft das vorab und bricht mit einer klaren
-/// Fehlermeldung ab statt stillschweigend ein verzerrtes Bild zu
-/// erzeugen.
-/// Meldet, wann die Key-Brücke einen vollständig transparenten Frame
-/// weitergegeben hat. Das Pausieren nach `hide` wartet darauf: die Brücke
-/// (Alpha-Extraktion, vor allem im Debug-Build) hängt dem Fill-Zweig
-/// hinterher, ein fester Zeitpuffer ließ den Key-Flow auf dem letzten
-/// SICHTBAREN Bild einfrieren (Nutzerfund 2026-10-13: „Take out cleart den
-/// Ausgang nicht“, Fill war leer, Key blieb stehen).
-#[derive(Default)]
-struct BlankProbe {
-    /// Nur während des Wartens nach `hide` gesetzt (die Prüfung kostet einen Bildlauf).
-    want: AtomicBool,
-    /// Anzahl der weitergegebenen vollständig transparenten Frames seit Start.
-    seen: AtomicU64,
-}
-
-fn spawn_alpha_key_bridge(
-    pipeline: &gst::Pipeline,
-    tee: &gst::Element,
-    width: u32,
-    height: u32,
+    upstream: &gst::Element,
+    (width, height): (u32, u32),
     running: Arc<AtomicBool>,
     heartbeat: Arc<AtomicU64>,
-    blank: Arc<BlankProbe>,
-) -> Result<gst::Element, PipelineError> {
-    let queue = gst::ElementFactory::make("queue")
-        .build()
-        .map_err(|e| PipelineError(format!("queue (key): {e}")))?;
-    // `async=false`: s. ausführliche Begründung in
-    // `omp_mediaio::mxl::MxlVideoOutput::new` (derselbe Fund, dieselbe
-    // Ursache — jeder Appsink an einem `tee`-Zweig dieser Pipeline
-    // braucht es, nicht nur die beiden MXL-Ausgänge).
+    page_ready: Arc<AtomicBool>,
+    stats: Arc<RenderStats>,
+) -> Result<[gst::Element; 2], PipelineError> {
     let appsink = gst::ElementFactory::make("appsink")
         .property("sync", false)
         .property("async", false)
@@ -326,151 +307,82 @@ fn spawn_alpha_key_bridge(
         .property("drop", true)
         .property("caps", bgra_caps(width, height))
         .build()
-        .map_err(|e| PipelineError(format!("appsink (key): {e}")))?;
-    // Live-Test-Fund (K5-Teil-1, docs/decisions.md 2026-07-16): `is-live`
-    // gehört auf ein `appsrc`, das (wie hier) mitten in der Pipeline
-    // manuell per `push_buffer()` gefüttert wird, NICHT auf `true`. Ein
-    // "live" `appsrc` verhält sich wie jede andere Live-Quelle (z. B.
-    // `v4l2src`) und liefert per GstBaseSrc-Vertrag **keinen** Puffer,
-    // solange die Pipeline nur PAUSED ist ("no preroll for live
-    // sources") — der Sink dahinter (hier: das Key-`MxlVideoOutput`)
-    // kann dadurch nie prerollen, was wiederum den gesamten
-    // PAUSED→PLAYING-Übergang der Pipeline blockiert (per
-    // `GST_DEBUG=GST_STATES:5` hart nachgewiesen: alle drei Appsinks
-    // blieben dauerhaft in `gst_base_sink_wait_preroll`, der einzige
-    // fehlende Baustein war das Preroll-Bild dieses Zweigs). `is-live`
-    // bleibt daher auf dem GStreamer-Default `false` — unser eigener
-    // Thread liefert die Puffer ohnehin schon getaktet vom `tee`-Zweig,
-    // eine zweite Live-Semantik mittendrin ist unnötig und war die
-    // eigentliche Ursache des zuvor beobachteten Dauerstillstands (nicht
-    // `wpesrc`/GLib-Thread-Konkurrenz, wie in einer früheren, nie
-    // vollständig verifizierten Sitzung vermutet).
-    let appsrc = gst::ElementFactory::make("appsrc")
-        .property("format", gst::Format::Time)
-        .property("caps", gray8_caps(width, height))
-        .build()
-        .map_err(|e| PipelineError(format!("appsrc (key): {e}")))?;
-
+        .map_err(|e| PipelineError(format!("appsink (bridge): {e}")))?;
+    let make_src = |name: &str| {
+        gst::ElementFactory::make("appsrc")
+            .property("format", gst::Format::Time)
+            .property("caps", v210_caps(width, height))
+            .build()
+            .map_err(|e| PipelineError(format!("appsrc ({name}): {e}")))
+    };
+    let (fill, key) = (make_src("fill")?, make_src("key")?);
     pipeline
-        .add(&queue)
-        .and_then(|()| pipeline.add(&appsink))
-        .and_then(|()| pipeline.add(&appsrc))
-        .map_err(|e| PipelineError(format!("add key-bridge elements: {e}")))?;
-    gst::Element::link_many([tee, &queue, &appsink])
-        .map_err(|e| PipelineError(format!("link key-bridge sink chain: {e}")))?;
+        .add_many([&appsink, &fill, &key])
+        .map_err(|e| PipelineError(format!("add bridge elements: {e}")))?;
+    upstream.link(&appsink).map_err(|e| PipelineError(format!("link bridge: {e}")))?;
 
     let app_sink: gst_app::AppSink = appsink
         .dynamic_cast()
-        .map_err(|_| PipelineError("appsink (key): cast to AppSink failed".to_string()))?;
-    let app_src: gst_app::AppSrc = appsrc
-        .clone()
-        .dynamic_cast()
-        .map_err(|_| PipelineError("appsrc (key): cast to AppSrc failed".to_string()))?;
+        .map_err(|_| PipelineError("appsink (bridge): cast to AppSink failed".to_string()))?;
+    let cast = |e: &gst::Element| {
+        e.clone().dynamic_cast::<gst_app::AppSrc>().map_err(|_| PipelineError("appsrc (bridge): cast to AppSrc failed".to_string()))
+    };
+    let (fill_src, key_src) = (cast(&fill)?, cast(&key)?);
 
-    // Live-Test-Fund (K5-Teil-1, docs/decisions.md 2026-07-16): ein erster
-    // Versuch, hier per `AppSinkCallbacks`/`new_sample` (synchron auf dem
-    // GStreamer-Streaming-Thread) statt eines eigenen Threads zu arbeiten,
-    // verursachte einen Preroll-Deadlock: alle drei Appsinks der Pipeline
-    // (dieser hier + beide `MxlVideoOutput`-Appsinks) blieben per
-    // `gdb`-Backtrace (`thread apply all bt`) und `GST_DEBUG=GST_STATES:5`
-    // hart nachgewiesen dauerhaft in `gst_base_sink_wait_preroll()`
-    // hängen — der Pipeline-Zustandswechsel PAUSED→PLAYING kam nie zum
-    // Abschluss, obwohl jeder einzelne Nicht-Sink-Bestandteil (inkl.
-    // `wpesrc`) seinen eigenen Übergang längst gemeldet hatte. Die
-    // ursprünglich vermutete Ursache ("eigener Thread konkurriert mit
-    // WPEs GLib-Hauptschleife") war eine Fehldiagnose aus einer früheren,
-    // nie vollständig durchverifizierten Sitzung (s. Commit-Historie) —
-    // der tatsächliche Reproduktionsfall (`gst-launch-1.0` mit `tee` +
-    // zwei `queue`+`identity`+`fakesink`-Zweigen gegen dieselbe
-    // `wpesrc`-URL) lief über 10s durchgehend mit ~25fps, ganz ohne
-    // Appsink/Thread. Zurück auf denselben eigenen Thread + blockierendes
-    // `try_pull_sample()` wie `omp_mediaio::mxl`s eigene `write_loop`
-    // (bewährtes Muster aus `tools/mxl-gst/testsrc.cpp`, von acht anderen
-    // Nodes seit C4 unverändert genutzt) — damit preroll(t) der Sink über
-    // den offiziellen Pull-Pfad korrekt, kein Deadlock mehr.
-    let pixel_count = (width as usize) * (height as usize);
-    thread::spawn(move || {
-        let mut last_bgra: Vec<u8> = Vec::new();
-        let mut last_gray: Option<gst::Buffer> = None;
-        while running.load(Ordering::Relaxed) {
-            // omp_node_sdk::liveness::LivenessMonitor (docs/decisions.md
-            // Nachtrag 130/131).
-            heartbeat.fetch_add(1, Ordering::Relaxed);
-            let sample = match app_sink.try_pull_sample(gst::ClockTime::from_mseconds(200)) {
-                Some(sample) => sample,
-                None => continue,
-            };
-            let Some(buffer) = sample.buffer() else {
-                continue;
-            };
-            let Ok(map) = buffer.map_readable() else {
-                continue;
-            };
-            let bgra = map.as_slice();
-            if bgra.len() < pixel_count * 4 {
-                continue; // unerwartet kleiner Puffer, überspringen
-            }
-            // Live gefunden (Nutzerauftrag "ograf burns cpu"): `vec![0u8;
-            // pixel_count]` nullt den kompletten Puffer VOR der
-            // Schleife, die ihn danach vollständig überschreibt — ein
-            // unnötiger zweiter Vollpuffer-Durchlauf bei 1280×720@25fps
-            // (~23 MB/s reiner Memset-Abfall). `Vec::with_capacity` +
-            // `extend` aus einem `chunks_exact(4)`-Iterator schreibt
-            // jedes Byte nur einmal und lässt LLVM die Bounds-Prüfung
-            // pro Element eliminieren (eine einzige Längenprüfung durch
-            // `chunks_exact` selbst statt einer pro Zugriff wie bei der
-            // vorherigen Index-Schleife `bgra[i * 4 + 3]`).
-            let is_blank = blank.want.load(Ordering::Relaxed) && bgra.chunks_exact(4).all(|px| px[3] == 0);
-            let pts = buffer.pts();
-            // Unveränderter Frame (stehende Grafik): die Alpha-Ebene des
-            // vorigen Frames wiederverwenden statt neu zu berechnen.
-            let mut out_buffer = match &last_gray {
-                Some(prev) if last_bgra.as_slice() == bgra => prev.copy(),
-                _ => {
-                    let mut gray = Vec::with_capacity(pixel_count);
-                    gray.extend(bgra.chunks_exact(4).map(|px| px[3])); // Alpha-Byte (BGR**A**)
-                    last_bgra.clear();
-                    last_bgra.extend_from_slice(bgra);
-                    let b = gst::Buffer::from_slice(gray);
-                    last_gray = Some(b.clone());
-                    b
+    thread::Builder::new()
+        .name("ograf-output".into())
+        .spawn(move || {
+            let mut converter = crate::v210::Converter::new(width, height);
+            let (mut since, mut frames, mut changed) = (std::time::Instant::now(), 0u64, 0u64);
+            while running.load(Ordering::Relaxed) {
+                // omp_node_sdk::liveness::LivenessMonitor (docs/decisions.md Nachtrag 130/131).
+                heartbeat.fetch_add(1, Ordering::Relaxed);
+                let Some(sample) = app_sink.try_pull_sample(gst::ClockTime::from_mseconds(200)) else { continue };
+                // Erstes Bild: `wpesrc` liefert (Grundlage für `media_ready`). Es beweist NICHT, dass das Skript der Seite
+                // schon lief — darauf wartet `run()` gesondert (`page_accepts_commands`).
+                page_ready.store(true, Ordering::Relaxed);
+                let Some(buffer) = sample.buffer_owned() else { continue };
+                let Some(mut frame) = converter.convert(&buffer) else { continue };
+                for out in [&mut frame.fill, &mut frame.key] {
+                    let out = out.make_mut();
+                    out.set_pts(buffer.pts());
+                    out.set_duration(buffer.duration());
                 }
-            };
-            drop(map);
-            if let (Some(pts), Some(out)) = (pts, out_buffer.get_mut()) {
-                out.set_pts(pts);
+                let _ = fill_src.push_buffer(frame.fill);
+                let _ = key_src.push_buffer(frame.key);
+                if frame.blank {
+                    stats.blank_run.fetch_add(1, Ordering::SeqCst);
+                } else {
+                    stats.blank_run.store(0, Ordering::SeqCst);
+                }
+                frames += 1;
+                changed += u64::from(frame.rows > 0);
+                let secs = since.elapsed().as_secs_f64();
+                if secs >= 1.0 {
+                    stats.fps10.store((frames as f64 * 10.0 / secs).round() as u64, Ordering::Relaxed);
+                    stats.changed10.store((changed as f64 * 10.0 / secs).round() as u64, Ordering::Relaxed);
+                    (since, frames, changed) = (std::time::Instant::now(), 0, 0);
+                }
             }
-            let _ = app_src.push_buffer(out_buffer);
-            if is_blank {
-                blank.seen.fetch_add(1, Ordering::SeqCst);
-            }
-        }
-    });
-
-    Ok(appsrc)
+        })
+        .map_err(|e| PipelineError(format!("bridge thread: {e}")))?;
+    Ok([fill, key])
 }
 
 struct Pipeline {
     pipeline: gst::Pipeline,
     wpesrc: gst::Element,
     page_ready: Arc<AtomicBool>,
-    key_bridge_running: Arc<AtomicBool>,
-    /// S. `spawn_alpha_key_bridge` — für `PipelineHandle::
-    /// key_bridge_heartbeat_handle` (docs/decisions.md Nachtrag 132).
-    key_bridge_heartbeat: Arc<AtomicU64>,
-    key_blank: Arc<BlankProbe>,
+    bridge_running: Arc<AtomicBool>,
+    /// S. `spawn_output_bridge` — für `PipelineHandle::bridge_heartbeat_handle` (docs/decisions.md Nachtrag 132).
+    bridge_heartbeat: Arc<AtomicU64>,
+    stats: Arc<RenderStats>,
     _mxl_fill: MxlVideoOutput,
     _mxl_key: MxlVideoOutput,
 }
 
 impl Pipeline {
     fn build(config: &Config) -> Result<Self, PipelineError> {
-        if config.width % 4 != 0 {
-            return Err(PipelineError(format!(
-                "Breite {} nicht durch 4 teilbar (GRAY8-Key-Zweig braucht das, s. spawn_alpha_key_bridge-Doku)",
-                config.width
-            )));
-        }
         gst::init().map_err(|e| PipelineError(format!("gst init failed: {e}")))?;
 
         let pipeline = gst::Pipeline::new();
@@ -482,6 +394,21 @@ impl Pipeline {
             .build()
             .map_err(|e| PipelineError(format!("wpesrc: {e}")))?;
 
+        let fast_caps = gst::ElementFactory::make("capsfilter")
+            .property(
+                "caps",
+                gst::Caps::builder("video/x-raw")
+                    .field("width", config.width as i32)
+                    .field("height", config.height as i32)
+                    .field("framerate", gst::Fraction::new(render_fps(), 1))
+                    .build(),
+            )
+            .build()
+            .map_err(|e| PipelineError(format!("capsfilter (render): {e}")))?;
+        let rate = gst::ElementFactory::make("videorate")
+            .property("drop-only", true)
+            .build()
+            .map_err(|e| PipelineError(format!("videorate (render): {e}")))?;
         let convert = gst::ElementFactory::make("videoconvert")
             .build()
             .map_err(|e| PipelineError(format!("videoconvert: {e}")))?;
@@ -489,40 +416,28 @@ impl Pipeline {
             .property("caps", bgra_caps(config.width, config.height))
             .build()
             .map_err(|e| PipelineError(format!("capsfilter (bgra): {e}")))?;
-        let tee = gst::ElementFactory::make("tee")
-            .name("ograf_tee")
-            .build()
-            .map_err(|e| PipelineError(format!("tee: {e}")))?;
-
         pipeline
-            .add(&wpesrc)
-            .and_then(|()| pipeline.add(&convert))
-            .and_then(|()| pipeline.add(&caps))
-            .and_then(|()| pipeline.add(&tee))
+            .add_many([&wpesrc, &fast_caps, &rate, &convert, &caps])
             .map_err(|e| PipelineError(format!("add source elements: {e}")))?;
         // `wpesrc`s "video"-Pad ist "Always" verfügbar (per gst-inspect-1.0
         // im K5-Teil-0-Spike geprüft, nicht angenommen) — normales
         // `link_many` reicht, kein `pad-added`-Handling nötig.
-        gst::Element::link_many([&wpesrc, &convert, &caps, &tee])
+        gst::Element::link_many([&wpesrc, &fast_caps, &rate, &convert, &caps])
             .map_err(|e| PipelineError(format!("link source chain: {e}")))?;
 
-        let fill_queue = gst::ElementFactory::make("queue")
-            .build()
-            .map_err(|e| PipelineError(format!("queue (fill): {e}")))?;
-        // BGRA→v210 selbst (mit Frame-Wiederholungs-Erkennung); der
-        // MxlVideoOutput bekommt schon v210 und wandelt nur noch durch.
-        let (fill_convert_head, fill_convert) =
-            dedupe_convert(&pipeline, "fill", v210_caps(config.width, config.height))?;
-        // `wpesrc` liefert vormultipliziert, der Keyer erwartet gerade Alpha (s. `omp_mediaio::alpha`). Diese Probe kommt
-        // **nach** der Wiederholungs-Erkennung: sie rechnet nur Bilder, die wirklich gewandelt werden.
-        omp_mediaio::alpha::unpremultiply_on_pad(
-            &fill_convert_head.static_pad("sink").ok_or_else(|| PipelineError("videoconvert (fill) ohne sink-Pad".to_string()))?,
-        );
-        pipeline
-            .add(&fill_queue)
-            .map_err(|e| PipelineError(format!("add fill elements: {e}")))?;
-        gst::Element::link_many([&tee, &fill_queue, &fill_convert_head])
-            .map_err(|e| PipelineError(format!("link fill branch: {e}")))?;
+        let bridge_running = Arc::new(AtomicBool::new(true));
+        let bridge_heartbeat = Arc::new(AtomicU64::new(0));
+        let page_ready = Arc::new(AtomicBool::new(false));
+        let stats = Arc::new(RenderStats::default());
+        let [fill_src, key_src] = spawn_output_bridge(
+            &pipeline,
+            &caps,
+            (config.width, config.height),
+            bridge_running.clone(),
+            bridge_heartbeat.clone(),
+            page_ready.clone(),
+            stats.clone(),
+        )?;
 
         let mxl_context = Arc::new(
             MxlContext::new(&config.domain)
@@ -531,7 +446,7 @@ impl Pipeline {
 
         let mxl_fill = MxlVideoOutput::new(
             &pipeline,
-            &fill_convert,
+            &fill_src,
             mxl_context.clone(),
             &config.fill_flow_id,
             &format!("{} Fill", config.label),
@@ -545,27 +460,9 @@ impl Pipeline {
         .map_err(PipelineError)?;
         mxl_fill.set_active(true);
 
-        let key_bridge_running = Arc::new(AtomicBool::new(true));
-        let key_bridge_heartbeat = Arc::new(AtomicU64::new(0));
-        let key_blank = Arc::new(BlankProbe::default());
-        let key_appsrc = spawn_alpha_key_bridge(
-            &pipeline,
-            &tee,
-            config.width,
-            config.height,
-            key_bridge_running.clone(),
-            key_bridge_heartbeat.clone(),
-            key_blank.clone(),
-        )?;
-        let (key_convert_head, key_convert) =
-            dedupe_convert(&pipeline, "key", v210_caps(config.width, config.height))?;
-        key_appsrc
-            .link(&key_convert_head)
-            .map_err(|e| PipelineError(format!("link key branch: {e}")))?;
-
         let mxl_key = MxlVideoOutput::new(
             &pipeline,
-            &key_convert,
+            &key_src,
             mxl_context,
             &config.key_flow_id,
             &format!("{} Key", config.label),
@@ -578,16 +475,6 @@ impl Pipeline {
         )
         .map_err(PipelineError)?;
         mxl_key.set_active(true);
-
-        let page_ready = Arc::new(AtomicBool::new(false));
-        let page_ready_probe = page_ready.clone();
-        let tee_sink_pad = tee.static_pad("sink").expect("tee has a sink pad");
-        tee_sink_pad.add_probe(gst::PadProbeType::BUFFER, move |_pad, _info| {
-            // Erster Puffer am `tee`: `wpesrc` liefert Bilder (Grundlage für `media_ready`). Er beweist NICHT,
-            // dass das Skript der Seite schon lief — darauf wartet `run()` gesondert (`page_accepts_commands`).
-            page_ready_probe.store(true, Ordering::Relaxed);
-            gst::PadProbeReturn::Ok
-        });
 
         // Live-Test-Fund (K5-Teil-1, docs/decisions.md 2026-07-16): ein
         // einzelner `set_state(Playing)`-Aufruf ohne begleitendes
@@ -628,9 +515,9 @@ impl Pipeline {
             pipeline,
             wpesrc,
             page_ready,
-            key_bridge_running,
-            key_bridge_heartbeat,
-            key_blank,
+            bridge_running,
+            bridge_heartbeat,
+            stats,
             _mxl_fill: mxl_fill,
             _mxl_key: mxl_key,
         })
@@ -641,7 +528,7 @@ impl Pipeline {
     }
 
     fn shutdown(&self) {
-        self.key_bridge_running.store(false, Ordering::Relaxed);
+        self.bridge_running.store(false, Ordering::Relaxed);
         let _ = self.pipeline.set_state(gst::State::Null);
     }
 }
@@ -656,7 +543,8 @@ impl Pipeline {
 pub struct PipelineHandle {
     commands: std::sync::mpsc::Sender<Command>,
     page_ready: Arc<AtomicBool>,
-    key_bridge_heartbeat: Arc<AtomicU64>,
+    bridge_heartbeat: Arc<AtomicU64>,
+    stats: Arc<RenderStats>,
     main_loop_heartbeat: Arc<AtomicU64>,
 }
 
@@ -672,11 +560,16 @@ impl PipelineHandle {
     /// S. `omp_mediaio::mxl::MxlVideoOutput::heartbeat_handle` — für
     /// `omp_node_sdk::NodeHandle::register_worker` (docs/decisions.md
     /// Nachtrag 130-132).
-    pub fn key_bridge_heartbeat_handle(&self) -> Arc<AtomicU64> {
-        self.key_bridge_heartbeat.clone()
+    pub fn bridge_heartbeat_handle(&self) -> Arc<AtomicU64> {
+        self.bridge_heartbeat.clone()
     }
 
-    /// S. `key_bridge_heartbeat_handle`.
+    /// Bildrate des Renderers für das Panel (Parameter `render`).
+    pub fn render_json(&self) -> Value {
+        self.stats.to_json()
+    }
+
+    /// S. `bridge_heartbeat_handle`.
     pub fn main_loop_heartbeat_handle(&self) -> Arc<AtomicU64> {
         self.main_loop_heartbeat.clone()
     }
@@ -707,6 +600,19 @@ fn transition_pipeline(pipeline: &gst::Pipeline, target: gst::State, timeout_sec
 
 fn js_str(s: &str) -> String {
     serde_json::to_string(s).unwrap_or_else(|_| "\"\"".to_string())
+}
+
+fn js_value(v: &Value) -> String {
+    serde_json::to_string(v).unwrap_or_else(|_| "{}".to_string())
+}
+
+/// Leere Bilder, die nach `hide` mindestens durch Brücke und MXL-Schreiber gelaufen sein müssen (bei 25 Bildern/s 320 ms).
+const BLANK_FRAMES_BEFORE_PAUSE: u64 = 8;
+/// Spätestens jetzt pausieren, auch wenn noch etwas zu sehen ist (Vorlage räumt nicht auf; die Seite bricht nach 10 s selbst ab).
+const PAUSE_AT_LATEST: Duration = Duration::from_secs(15);
+
+fn may_pause(idle: Duration, blank_run: u64) -> bool {
+    (idle >= Duration::from_millis(500) && blank_run >= BLANK_FRAMES_BEFORE_PAUSE) || idle >= PAUSE_AT_LATEST
 }
 
 fn show_js(layer_id: &str, template_id: &str, dir: &str, main: &str, data: &Value) -> String {
@@ -759,7 +665,8 @@ pub fn run(
     let bus_watch_guard = bus
         .add_watch(move |_bus, msg| {
             if let gst::MessageView::Error(err) = msg.view() {
-                let _ = bus_tx.send(Event::Error(format!(
+                // Ein ERROR beendet den Datenfluss des Elements: die Ausgänge stünden ohne Neustart still.
+                let _ = bus_tx.send(Event::Fatal(format!(
                     "{} ({})",
                     err.error(),
                     err.debug().unwrap_or_default()
@@ -794,29 +701,22 @@ pub fn run(
     let _ = ready.send(Ok(PipelineHandle {
         commands: commands_tx,
         page_ready: pipeline.page_ready.clone(),
-        key_bridge_heartbeat: pipeline.key_bridge_heartbeat.clone(),
+        bridge_heartbeat: pipeline.bridge_heartbeat.clone(),
+        stats: pipeline.stats.clone(),
         main_loop_heartbeat,
     }));
 
-    // Bereitschafts-Wartepuffer: ein `show()`/`hide()`, das eintrifft,
-    // bevor `page_ready` wahr ist (z. B. sofort nach Node-Start), wird
-    // hier gehalten und beim nächsten Loop-Durchlauf erneut versucht —
-    // `run-javascript` ist fire-and-forget, ein zu früher Aufruf ginge
-    // sonst kommentarlos ins Leere (`window.omp` existiert noch nicht).
-    let mut pending: Option<Command> = None;
+    // Ein `show()`/`hide()`, das eintrifft, bevor die Seite Befehle annimmt (z. B. sofort nach Node-Start), bleibt in
+    // `schedule` liegen — `run-javascript` ist fire-and-forget, ein zu früher Aufruf ginge kommentarlos ins Leere
+    // (`window.omp` existiert noch nicht).
+    let mut schedule = Schedule::default();
+    let latency = render_latency_ms();
     let mut first_frame_at: Option<std::time::Instant> = None;
     let mut accepts = false;
-    // Nutzerauftrag "ograf burns cpu" (s. `transition_pipeline`-Doku):
-    // spiegelt den tatsächlichen Playing/Paused-Zustand der Pipeline,
-    // damit Show/Hide idempotent bleiben (ein zweites `hide()` in Folge
-    // pausiert nicht nochmal, ein `show()` ohne vorheriges `hide()`
-    // fasst den Playing-Zustand nicht unnötig an).
+    // Nutzerauftrag "ograf burns cpu" (s. `transition_pipeline`-Doku): spiegelt den tatsächlichen Playing/Paused-Zustand.
     let mut rendering = true;
-    // Ob JEMALS ein `show()` reinkam — unterscheidet "nie etwas gezeigt,
-    // Startzustand ist bereits die Leerlauf-Seite, sofort pausierbar"
-    // von "nach echtem `show()` per `hide()` beendet, braucht erst noch
-    // einen Warte-Frame mit dem jetzt versteckten Zustand" (s. u.).
-    let mut ever_shown = false;
+    // Seit wann nichts mehr sichtbar sein soll; `None` = mindestens eine Ebene steht.
+    let mut idle_since = Some(std::time::Instant::now());
     // Aktuell sichtbare Ebenen (IDs) — Grundlage dafür, wann pausiert wird.
     let mut on_air: std::collections::HashSet<String> = std::collections::HashSet::new();
     // `OMP_OGRAF_KEEPALIVE=1`: nie pausieren — Fill/Key schreiben dann auch
@@ -824,6 +724,9 @@ pub fn run(
     // lebenden Flow statt eines eingefrorenen. Kostet die Leerlauf-CPU, die das
     // Pausieren spart (Standard AUS).
     let keepalive = std::env::var("OMP_OGRAF_KEEPALIVE").is_ok_and(|v| v == "1");
+    let mut renderer: Option<u32> = None;
+    let mut renderer_check = std::time::Instant::now();
+    let (mut pinged, mut missed) = (std::time::Instant::now(), 0u32);
 
     loop {
         // omp_node_sdk::liveness::LivenessMonitor (docs/decisions.md
@@ -833,126 +736,132 @@ pub fn run(
             break;
         }
 
-        if pending.is_none() {
-            pending = commands_rx.recv_timeout(Duration::from_millis(200)).ok();
-        } else if !accepts {
-            thread::sleep(Duration::from_millis(20));
+        // Bis zum nächsten Befehl, zur nächsten Fälligkeit oder zur nächsten Zustandsprüfung warten.
+        let idle = if !accepts || (rendering && on_air.is_empty() && !keepalive) { 20 } else { 200 };
+        let wait = match schedule.next_due() {
+            Some(due) if accepts => (due - utc_now_ms()).clamp(0, idle),
+            _ => idle,
+        };
+        match commands_rx.recv_timeout(Duration::from_millis(wait as u64)) {
+            Ok(command) => {
+                schedule.add(command, utc_now_ms(), latency);
+                while let Ok(more) = commands_rx.try_recv() {
+                    schedule.add(more, utc_now_ms(), latency);
+                }
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => thread::sleep(Duration::from_millis(20)),
         }
 
-        if !accepts && pipeline.page_ready.load(Ordering::Relaxed) {
+        if !accepts {
+            if !pipeline.page_ready.load(Ordering::Relaxed) {
+                continue;
+            }
             let since = first_frame_at.get_or_insert_with(std::time::Instant::now).elapsed();
             let script_ready = config.script_ready.load(Ordering::Relaxed);
-            accepts = page_accepts_commands(true, script_ready, since);
-            if accepts && !script_ready {
+            if !page_accepts_commands(true, script_ready, since) {
+                continue;
+            }
+            accepts = true;
+            idle_since = Some(std::time::Instant::now());
+            renderer = renderer_pid();
+            pinged = std::time::Instant::now();
+            config.script_ready.store(true, Ordering::Relaxed);
+            if !script_ready {
                 eprintln!("omp-ograf: Harness-Seite hat sich nicht bereit gemeldet, Befehle gehen trotzdem raus");
             }
         }
 
-        if let Some(command) = pending.take() {
-            let command = match command {
-                Command::At { at_utc_ms, inner } => {
-                    wait_until_utc_ms(at_utc_ms);
-                    *inner
-                }
-                other => other,
-            };
-            if accepts {
-                match &command {
-                    Command::Show { layer_id, template_id, dir, main, data } => {
-                        on_air.insert(layer_id.clone());
-                        if !rendering {
-                            if let Err(e) = transition_pipeline(&pipeline.pipeline, gst::State::Playing, 5) {
-                                let _ = tx.send(Event::Error(format!("Playing vor Show fehlgeschlagen: {e}")));
-                            }
-                            rendering = true;
-                        }
-                        ever_shown = true;
-                        pipeline.run_javascript(&show_js(layer_id, template_id, dir, main, data));
-                    }
-                    Command::Update { layer_id, data } => {
-                        pipeline.run_javascript(&format!(
-                            "window.omp.update({}, {})",
-                            js_str(layer_id),
-                            serde_json::to_string(data).unwrap_or_else(|_| "{}".to_string())
-                        ));
-                    }
-                    Command::Continue { layer_id, step } => {
-                        pipeline.run_javascript(&format!("window.omp.continue({}, {})", js_str(layer_id), step));
-                    }
-                    Command::Action { layer_id, action_id, payload } => {
-                        pipeline.run_javascript(&format!(
-                            "window.omp.action({}, {}, {})",
-                            js_str(layer_id),
-                            js_str(action_id),
-                            serde_json::to_string(payload).unwrap_or_else(|_| "{}".to_string())
-                        ));
-                    }
-                    Command::Hide { layer_id } => {
-                        // Erst pausieren, wenn KEINE Ebene mehr sichtbar ist —
-                        // bleibt eine andere on air, muss weiter gerendert werden.
-                        let will_pause = match layer_id {
-                            Some(id) => on_air.len() == usize::from(on_air.contains(id)),
-                            None => true,
-                        };
-                        let probing = !keepalive && rendering && will_pause;
-                        let seen0 = pipeline.key_blank.seen.load(Ordering::SeqCst);
-                        if probing {
-                            pipeline.key_blank.want.store(true, Ordering::SeqCst);
-                        }
-                        match layer_id {
-                            Some(id) => {
-                                on_air.remove(id);
-                                pipeline.run_javascript(&format!("window.omp.hide({})", js_str(id)));
-                            }
-                            None => {
-                                on_air.clear();
-                                pipeline.run_javascript("window.omp.hide()");
-                            }
-                        }
-                        if !keepalive && rendering && on_air.is_empty() {
-                            // Warten, bis `wpesrc` den versteckten Zustand
-                            // gerendert hat UND die Key-Brücke (Alpha-
-                            // Extraktion, hängt dem Fill-Zweig hinterher) einen
-                            // vollständig transparenten Frame weitergegeben
-                            // hat — sonst friert der Key-Flow auf dem letzten
-                            // SICHTBAREN Bild ein statt auf einem leeren
-                            // (Auslauf-Animationen, langsame Debug-Builds).
-                            // Obergrenze 3 s, danach trotzdem pausieren.
-                            let t0 = std::time::Instant::now();
-                            while pipeline.key_blank.seen.load(Ordering::SeqCst) == seen0 && t0.elapsed() < Duration::from_secs(3) {
-                                thread::sleep(Duration::from_millis(20));
-                            }
-                            pipeline.key_blank.want.store(false, Ordering::SeqCst);
-                            // Gnadenfrist, damit der leere Frame noch durch
-                            // Tee/Branches und die MXL-Schreiber läuft.
-                            thread::sleep(Duration::from_millis(300));
-                            if let Err(e) = transition_pipeline(&pipeline.pipeline, gst::State::Paused, 5) {
-                                let _ = tx.send(Event::Error(format!("Paused nach Hide fehlgeschlagen: {e}")));
-                            } else {
-                                rendering = false;
-                            }
-                        }
-                    }
-                    // Oben bereits ausgepackt (`wait_until_utc_ms`); verschachteltes At gibt es nicht.
-                    Command::At { .. } => {}
-                }
-            } else {
-                pending = Some(command);
+        // Stirbt der WebKit-Prozess, merkt `wpesrc` das nicht: im Leerlauf bliebe der Node scheinbar gesund und stürzte erst
+        // beim nächsten Einblenden ab (live nachgestellt). Deshalb selbst nachsehen und sofort neu starten lassen.
+        if renderer_check.elapsed() >= Duration::from_secs(1) {
+            renderer_check = std::time::Instant::now();
+            if renderer.is_some_and(|pid| !process_alive(pid)) {
+                renderer = None;
+                let _ = tx.send(Event::Fatal("Grafik-Renderer (WebKit) ist abgestürzt".to_string()));
+                break;
             }
-        } else if !keepalive && rendering && !ever_shown && accepts {
-            // Nie etwas gezeigt worden — die Harness-Seite hat bereits
-            // ihren (leeren/transparenten) Startzustand gerendert
-            // (`accepts`), kein Warte-Frame nötig wie bei `Hide`
-            // oben: der zuletzt geflossene Frame IST bereits der
-            // korrekte Leerlaufzustand.
+        }
+
+        if pinged.elapsed() >= PING_EVERY {
+            pinged = std::time::Instant::now();
+            let before = missed;
+            missed = missed_pings(missed, config.script_ready.swap(false, Ordering::Relaxed));
+            if missed == WARN_MISSED_PINGS {
+                eprintln!("omp-ograf: Seite antwortet seit {} s nicht (rendert={rendering}, Ebenen={})", (PING_EVERY * missed).as_secs(), on_air.len());
+            } else if missed == 0 && before >= WARN_MISSED_PINGS {
+                eprintln!("omp-ograf: Seite antwortet wieder, nach {} s", (PING_EVERY * before).as_secs());
+            }
+            if missed >= if rendering { MAX_MISSED_FRAME_PINGS } else { MAX_MISSED_PINGS } {
+                renderer = None;
+                let _ = tx.send(Event::Fatal("Grafik-Renderer (WebKit) reagiert nicht mehr".to_string()));
+                break;
+            }
+            pipeline.run_javascript(if rendering { FRAME_PING_JS } else { PING_JS });
+        }
+
+        // Schon beim Vormerken weiterlaufen lassen: ein zeitgenaues Einblenden wartet sonst zusätzlich auf den Anlauf.
+        if !rendering && schedule.has_show() {
+            if let Err(e) = transition_pipeline(&pipeline.pipeline, gst::State::Playing, 5) {
+                let _ = tx.send(Event::Error(format!("Playing vor Show fehlgeschlagen: {e}")));
+            }
+            rendering = true;
+            pipeline.stats.active.store(true, Ordering::Relaxed);
+            idle_since = Some(std::time::Instant::now());
+        }
+
+        while let Some(command) = schedule.take_due(utc_now_ms()) {
+            match &command {
+                Command::Show { layer_id, template_id, dir, main, data } => {
+                    on_air.insert(layer_id.clone());
+                    pipeline.run_javascript(&show_js(layer_id, template_id, dir, main, data));
+                }
+                Command::Update { layer_id, data } => {
+                    pipeline.run_javascript(&format!("window.omp.update({}, {})", js_str(layer_id), js_value(data)));
+                }
+                Command::Continue { layer_id, step } => {
+                    pipeline.run_javascript(&format!("window.omp.continue({}, {})", js_str(layer_id), step));
+                }
+                Command::Action { layer_id, action_id, payload } => {
+                    pipeline.run_javascript(&format!("window.omp.action({}, {}, {})", js_str(layer_id), js_str(action_id), js_value(payload)));
+                }
+                Command::Hide { layer_id: Some(id) } => {
+                    on_air.remove(id);
+                    pipeline.run_javascript(&format!("window.omp.hide({})", js_str(id)));
+                }
+                Command::Hide { layer_id: None } => {
+                    on_air.clear();
+                    pipeline.run_javascript("window.omp.hide()");
+                }
+                // `Schedule::add` hat es ausgepackt; verschachteltes At gibt es nicht.
+                Command::At { .. } => {}
+            }
+            idle_since = on_air.is_empty().then(std::time::Instant::now);
+        }
+
+        // Pausieren, wenn keine Ebene mehr steht — ohne den Befehlsweg aufzuhalten: kommt vorher ein neues `show`, läuft
+        // die Pipeline einfach weiter. Gewartet wird auf durchgehend leere Bilder (sonst fröre ein Leser auf dem letzten
+        // SICHTBAREN Bild ein, Nutzerfund 2026-10-13), auch bei langen Auslauf-Animationen.
+        if let Some(since) = idle_since
+            && !keepalive
+            && rendering
+            && !schedule.has_show()
+            && may_pause(since.elapsed(), pipeline.stats.blank_run.load(Ordering::SeqCst))
+        {
             if let Err(e) = transition_pipeline(&pipeline.pipeline, gst::State::Paused, 5) {
-                let _ = tx.send(Event::Error(format!("Initiales Pausieren fehlgeschlagen: {e}")));
+                let _ = tx.send(Event::Error(format!("Pausieren im Leerlauf fehlgeschlagen: {e}")));
+                idle_since = Some(std::time::Instant::now());
             } else {
                 rendering = false;
+                pipeline.stats.active.store(false, Ordering::Relaxed);
             }
         }
     }
 
+    // Nach einem Renderer-Absturz nicht mehr anfassen: `wpesrc` greift sonst auf die tote Seite zu; `main` beendet den Prozess.
+    if renderer.is_none() && accepts && !shutdown.load(Ordering::Relaxed) {
+        return;
+    }
     pipeline.shutdown();
     drop(bus_watch_guard);
     main_loop.quit();
@@ -972,59 +881,97 @@ mod ready_tests {
         assert!(page_accepts_commands(true, true, Duration::ZERO));
         assert!(page_accepts_commands(true, false, SCRIPT_READY_TIMEOUT));
     }
+
+    #[test]
+    fn one_answer_clears_the_missed_pings() {
+        let after = |rounds: &[bool]| rounds.iter().fold(0, |m, a| missed_pings(m, *a));
+        assert_eq!(after(&[false, false, true]), 0);
+        assert_eq!(after(&[true, false, false, false]), WARN_MISSED_PINGS);
+    }
 }
 
 #[cfg(test)]
-mod dedupe_tests {
+mod schedule_tests {
     use super::*;
-    use gstreamer_app as gst_app;
 
-    /// Identische Eingangsframes liefern identische Ausgabe MIT jeweils eigenem
-    /// Zeitstempel, ein geänderter Frame wird neu gewandelt (kein veraltetes
-    /// Bild) — die Wandlung läuft nur einmal pro Änderung.
-    #[test]
-    fn dedupe_convert_repeats_unchanged_frames_and_converts_changes() {
-        gst::init().expect("gst init");
-        let (w, h) = (64u32, 32u32);
-        let pipeline = gst::Pipeline::new();
-        let src = gst::ElementFactory::make("appsrc")
-            .property("format", gst::Format::Time)
-            .property("caps", bgra_caps(w, h))
-            .build()
-            .unwrap();
-        let (head, tail) = dedupe_convert(&pipeline, "test", v210_caps(w, h)).unwrap();
-        let sink = gst::ElementFactory::make("appsink")
-            .property("sync", false)
-            .build()
-            .unwrap();
-        pipeline.add_many([&src, &sink]).unwrap();
-        src.link(&head).unwrap();
-        tail.link(&sink).unwrap();
-        pipeline.set_state(gst::State::Playing).unwrap();
-
-        let app_src: gst_app::AppSrc = src.dynamic_cast().unwrap();
-        let app_sink: gst_app::AppSink = sink.dynamic_cast().unwrap();
-        let frame = |fill: u8, pts_ms: u64| {
-            let mut b = gst::Buffer::from_slice(vec![fill; (w * h * 4) as usize]);
-            b.get_mut().unwrap().set_pts(gst::ClockTime::from_mseconds(pts_ms));
-            b
+    fn show(l: &str) -> Command {
+        Command::Show { layer_id: l.into(), template_id: l.into(), dir: l.into(), main: "m.js".into(), data: Value::Null }
+    }
+    fn hide(l: Option<&str>) -> Command {
+        Command::Hide { layer_id: l.map(str::to_string) }
+    }
+    fn update(l: &str) -> Command {
+        Command::Update { layer_id: l.into(), data: Value::Null }
+    }
+    fn at(t: i64, c: Command) -> Command {
+        Command::At { at_utc_ms: t, inner: Box::new(c) }
+    }
+    fn name(c: &Command) -> String {
+        let n = match c {
+            Command::Show { .. } => "show",
+            Command::Update { .. } => "update",
+            Command::Hide { .. } => "hide",
+            _ => "?",
         };
-        // 3× grau 0x40, dann 1× weiß 0xF0
-        for (i, fill) in [0x40u8, 0x40, 0x40, 0xF0].into_iter().enumerate() {
-            app_src.push_buffer(frame(fill, i as u64 * 40)).unwrap();
-        }
-        let mut outs = Vec::new();
-        for _ in 0..4 {
-            let s = app_sink.try_pull_sample(gst::ClockTime::from_seconds(5)).expect("sample");
-            let b = s.buffer().unwrap();
-            let map = b.map_readable().unwrap();
-            outs.push((b.pts().unwrap().mseconds(), map.as_slice().to_vec()));
-        }
-        pipeline.set_state(gst::State::Null).unwrap();
+        format!("{n}:{}", c.layer().unwrap_or("*"))
+    }
+    fn drain(s: &mut Schedule, now: i64) -> Vec<String> {
+        std::iter::from_fn(|| s.take_due(now)).map(|c| name(&c)).collect()
+    }
 
-        assert_eq!(outs.iter().map(|o| o.0).collect::<Vec<_>>(), vec![0, 40, 80, 120], "jeder Frame behält seinen Zeitstempel");
-        assert_eq!(outs[0].1, outs[1].1);
-        assert_eq!(outs[0].1, outs[2].1, "unveränderte Frames: gleiche Ausgabe");
-        assert_ne!(outs[0].1, outs[3].1, "geänderter Frame darf nicht das alte Bild liefern");
+    #[test]
+    fn a_scheduled_command_does_not_hold_up_other_layers() {
+        let mut s = Schedule::default();
+        s.add(at(3000, show("a")), 1000, 100);
+        s.add(show("b"), 1000, 100);
+        assert_eq!(drain(&mut s, 1000), ["show:b"]);
+        assert!(s.has_show());
+        assert_eq!(s.next_due(), Some(2900), "Render-Vorlauf abgezogen");
+        assert!(drain(&mut s, 2899).is_empty());
+        assert_eq!(drain(&mut s, 2900), ["show:a"]);
+    }
+
+    #[test]
+    fn order_within_a_layer_is_kept() {
+        let mut s = Schedule::default();
+        s.add(at(3000, show("a")), 1000, 0);
+        s.add(update("a"), 1001, 0);
+        assert!(drain(&mut s, 2999).is_empty(), "Update wartet auf sein Einblenden");
+        assert_eq!(drain(&mut s, 3000), ["show:a", "update:a"]);
+    }
+
+    #[test]
+    fn immediate_hide_drops_what_is_still_pending() {
+        let mut s = Schedule::default();
+        s.add(at(3000, show("a")), 1000, 0);
+        s.add(at(3000, show("b")), 1000, 0);
+        s.add(hide(Some("a")), 1000, 0);
+        assert_eq!(drain(&mut s, 1000), ["hide:a"]);
+        s.add(hide(None), 1000, 0);
+        assert_eq!(drain(&mut s, 9000), ["hide:*"]);
+    }
+
+    #[test]
+    fn wrong_timestamps_are_bounded() {
+        let mut s = Schedule::default();
+        s.add(at(i64::MAX, show("a")), 1000, 0);
+        assert_eq!(s.next_due(), Some(1000 + MAX_LEAD_MS));
+        s.add(at(5, show("b")), 1000, 0);
+        assert_eq!(drain(&mut s, 1000), ["show:b"], "Vergangenes sofort");
+    }
+
+    #[test]
+    fn pauses_only_after_blank_frames() {
+        let s = Duration::from_secs;
+        assert!(!may_pause(s(0), 500));
+        assert!(!may_pause(s(4), 0), "lange Auslauf-Animation läuft noch");
+        assert!(may_pause(s(1), BLANK_FRAMES_BEFORE_PAUSE));
+        assert!(may_pause(PAUSE_AT_LATEST, 0));
+    }
+
+    #[test]
+    fn process_state_is_read_from_proc() {
+        assert!(process_alive(std::process::id()));
+        assert!(!process_alive(u32::MAX));
     }
 }

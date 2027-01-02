@@ -31,6 +31,6 @@ export default class Tpl extends HTMLElement {
   async dispose() { this._root.innerHTML = ""; return { statusCode: 200 }; }
   async updateAction(p) { this._d = { ...this._d, ...(p?.data || {}) }; this._render(); return { statusCode: 200 }; }
   async playAction() {  requestAnimationFrame(() => requestAnimationFrame(() => this._set(true))); return { statusCode: 200, currentStep: 0 }; }
-  async stopAction() { this._set(false);  return { statusCode: 200 }; }
+  async stopAction() { this._set(false); await new Promise((r) => setTimeout(r, 420)); return { statusCode: 200 }; }
   async customAction() { return { statusCode: 200 }; }
 }

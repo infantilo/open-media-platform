@@ -11,6 +11,13 @@ use serde_json::{Map, Value};
 
 use crate::templates::TemplateInfo;
 
+/// OGraf `stepCount: -1`: Anzahl der Schritte nicht im Voraus bekannt (z. B. Liste) — „Weiter“ geht immer.
+pub const STEPS_UNKNOWN: u32 = u32::MAX;
+
+pub fn step_count_json(n: u32) -> i64 {
+    if n == STEPS_UNKNOWN { -1 } else { i64::from(n) }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layer {
     pub id: String,
@@ -92,6 +99,11 @@ impl Layers {
         }
     }
 
+    /// Vorlage einer sichtbaren Ebene.
+    pub fn template_of(&self, id: &str) -> Option<String> {
+        self.list.iter().find(|l| l.id == id).map(|l| l.template_id.clone())
+    }
+
     pub fn contains(&self, id: &str) -> bool {
         self.list.iter().any(|l| l.id == id)
     }
@@ -123,7 +135,7 @@ impl Layers {
                         "label": l.label,
                         "data": l.data,
                         "step": l.step,
-                        "stepCount": l.step_count,
+                        "stepCount": step_count_json(l.step_count),
                         // Continue nur bei mehrstufigen Templates, und nur
                         // solange es einen weiteren Schritt gibt.
                         "hasContinue": l.step_count > 1,
@@ -181,6 +193,16 @@ mod tests {
         assert_eq!(j[1]["hasContinue"], true);
         assert_eq!(j[1]["canContinue"], false);
         assert_eq!(l.advance("unbekannt"), None);
+    }
+
+    #[test]
+    fn unknown_step_count_always_continues() {
+        let mut l = Layers::default();
+        l.show("x", &tpl("x", STEPS_UNKNOWN), json!({}));
+        assert_eq!(l.advance("x"), Some(1));
+        assert_eq!(l.advance("x"), Some(2));
+        let j = l.to_json();
+        assert_eq!((&j[0]["stepCount"], &j[0]["hasContinue"], &j[0]["canContinue"]), (&json!(-1), &json!(true), &json!(true)));
     }
 
     #[test]

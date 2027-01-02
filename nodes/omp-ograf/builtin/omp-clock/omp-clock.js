@@ -27,19 +27,19 @@ export default class Tpl extends HTMLElement {
   }
   _tick() {
     const el = this._root.querySelector(".tm"); if (!el) return;
-    const p = (n) => String(Math.floor(n)).padStart(2, "0"), hms = (s) => { s = Math.max(0, Math.floor(s)); return p(s / 3600) + ":" + p((s % 3600) / 60) + ":" + p(s % 60); };
+    const p = (n) => String(Math.floor(n)).padStart(2, "0"), show = (t) => { if (el.textContent !== t) el.textContent = t; }, hms = (s) => { s = Math.max(0, Math.floor(s)); return p(s / 3600) + ":" + p((s % 3600) / 60) + ":" + p(s % 60); };
     const d = this._d, now = Date.now();
-    if (d.mode === "Countdown") { const end = d.until && !isNaN(Date.parse(d.until)) ? Date.parse(d.until) : this._t0 + d.seconds * 1000; el.textContent = hms((end - now) / 1000); }
-    else if (d.mode === "Stoppuhr") el.textContent = hms((now - this._t0) / 1000);
-    else { const t = new Date(); el.textContent = p(t.getHours()) + ":" + p(t.getMinutes()) + ":" + p(t.getSeconds()); }
+    if (d.mode === "Countdown") { const end = d.until && !isNaN(Date.parse(d.until)) ? Date.parse(d.until) : this._t0 + d.seconds * 1000; show(hms((end - now) / 1000)); }
+    else if (d.mode === "Stoppuhr") show(hms((now - this._t0) / 1000));
+    else { const t = new Date(); show(p(t.getHours()) + ":" + p(t.getMinutes()) + ":" + p(t.getSeconds())); }
   }
-  _start() { this._t0 = Date.now(); clearInterval(this._iv); this._iv = setInterval(() => this._tick(), 200); this._tick(); }
+  _start() { this._t0 = Date.now(); clearInterval(this._iv); this._iv = setInterval(() => this._tick(), 100); this._tick(); }
   _stopTimer() { clearInterval(this._iv); }
   _set(on) { this._root.querySelector(".r")?.classList.toggle("in", on); this.classList.toggle("in", on); }
   async load(p) { this._d = { ...DEF, ...(p?.data || {}) }; this._render(); return { statusCode: 200 }; }
   async dispose() { this._stopTimer && this._stopTimer(); this._root.innerHTML = ""; return { statusCode: 200 }; }
   async updateAction(p) { this._d = { ...this._d, ...(p?.data || {}) }; this._render(); return { statusCode: 200 }; }
   async playAction() { this._start(); requestAnimationFrame(() => requestAnimationFrame(() => this._set(true))); return { statusCode: 200, currentStep: 0 }; }
-  async stopAction() { this._set(false); setTimeout(() => this._stopTimer(), 600); return { statusCode: 200 }; }
+  async stopAction() { this._set(false); await new Promise((r) => setTimeout(r, 420)); this._stopTimer(); return { statusCode: 200 }; }
   async customAction() { return { statusCode: 200 }; }
 }

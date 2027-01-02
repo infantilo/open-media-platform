@@ -50,9 +50,13 @@
   // laufen mit einem hier mitgezählten Wert).
   // Kapitel 90.1: Layout-Zonen. Vorlagen markieren Rechtecke mit data-ograf-zone="<id>" (Altname data-dve-zone). Solange
   // eine Ebene steht, misst diese Schleife die Rechtecke jedes Bild (auch während CSS-Animationen) und meldet Änderungen
-  // (> 0,5 px oder Deckkraft > 0,01) an den Node. Ebenen ohne Zonen werden nur alle 30 Bilder erneut abgesucht.
-  const zoneState = new Map(); // layerId -> { sig, idle }
+  // (> 0,5 px oder Deckkraft > 0,01) an den Node.
+  // Im Bildtakt (requestAnimationFrame) wird NUR gemessen, solange sich eine Zone bewegt: jeder angeforderte Bildtakt lässt
+  // WebKit das ganze Bild neu zusammensetzen — ohne Grafikkarte kostete das bei stehender Grafik mehrere CPU-Kerne. Steht
+  // alles, genügt ein Zeitgeber (er löst kein neues Bild aus); Ebenen ohne Zonen werden einmal je Sekunde erneut abgesucht.
+  const zoneState = new Map(); // layerId -> { sig, next }
   let zoneLoop = false;
+  const ZONE_POLL_MS = 20, ZONE_SEARCH_MS = 1000, ZONE_SETTLE_MS = 500;
   function zonesOf(el) {
     const found = new Set();
     for (const root of [el.shadowRoot, el]) {
@@ -77,112 +81,124 @@
     }
     const sig = out.map((z) => [z.id, Math.round(z.x * W * 2), Math.round(z.y * H * 2), Math.round(z.w * W * 2),
       Math.round(z.h * H * 2), Math.round(z.o * 100)].join(":")).join("|");
-    const st = zoneState.get(layerId) || { sig: "", idle: 0 };
+    const st = zoneState.get(layerId) || { sig: "", next: 0 };
     zoneState.set(layerId, st);
-    st.idle = out.length ? 0 : st.idle + 1;
-    if (sig !== st.sig) {
-      st.sig = sig;
-      postZones({ layer: layerId, zones: out });
-    }
-    return out.length > 0;
+    st.next = out.length ? 0 : performance.now() + ZONE_SEARCH_MS;
+    if (sig === st.sig) return false;
+    st.sig = sig;
+    postZones({ layer: layerId, zones: out });
+    return true;
   }
   function startZoneLoop() {
     if (zoneLoop) return;
     zoneLoop = true;
-    let frame = 0;
+    let moved = -Infinity;
     const tick = () => {
-      frame++;
       if (window.omp.layers.size === 0) { zoneLoop = false; return; }
+      const now = performance.now();
+      let zones = false;
       for (const [id, layer] of window.omp.layers) {
         const st = zoneState.get(id);
-        if (st && st.idle > 0 && frame % 30 !== 0) continue;
-        try { measureZones(id, layer); } catch (e) { /* Messung darf die Grafik nie stören */ }
+        if (!st || now >= st.next) {
+          try { if (measureZones(id, layer)) moved = now; } catch (e) { /* Messung darf die Grafik nie stören */ }
+        }
+        zones ||= zoneState.get(id)?.next === 0;
       }
-      requestAnimationFrame(tick);
+      if (now - moved < ZONE_SETTLE_MS) requestAnimationFrame(tick);
+      else setTimeout(tick, zones ? ZONE_POLL_MS : ZONE_SEARCH_MS / 4);
     };
-    requestAnimationFrame(tick);
+    tick();
   }
+
+  // Befehle einer Ebene laufen nacheinander (Laden, Ausblenden): ein „Aus“ während des Ladens ließe die Grafik sonst danach
+  // doch erscheinen, ein „Ein“ während des Ausblendens verschwände mit der alten. Auf playAction/updateAction wird NICHT
+  // gewartet — ihre Animation darf lange dauern, ohne „Aus“ aufzuhalten. Hängt eine Vorlage, geht es nach LIMIT_MS weiter.
+  const LIMIT_MS = 10000;
+  const chains = new Map(); // layerId -> Promise
+  const limit = (p, what) => {
+    let t;
+    return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(`${what}: keine Antwort nach ${LIMIT_MS / 1000} s`)), LIMIT_MS); })])
+      .finally(() => clearTimeout(t));
+  };
+  function inOrder(layerId, job) {
+    const p = (chains.get(layerId) || Promise.resolve()).then(job).catch((e) => console.error(`omp (${layerId}):`, e));
+    chains.set(layerId, p);
+    p.then(() => { if (chains.get(layerId) === p) chains.delete(layerId); });
+    return p;
+  }
+  // Aktion anstoßen, ohne darauf zu warten; Fehler nur protokollieren.
+  const fire = (fn) => { try { Promise.resolve(fn()).catch((e) => console.error("omp:", e)); } catch (e) { console.error("omp:", e); } };
 
   window.omp = {
     layers: new Map(), // layerId -> { el, templateId }
 
-    async show(layerId, templateId, dir, main, data) {
-      try {
+    show(layerId, templateId, dir, main, data) {
+      return inOrder(layerId, async () => {
         let layer = this.layers.get(layerId);
         if (layer && layer.templateId !== templateId) {
-          await this.hide(layerId);
+          await this._remove(layerId);
           layer = null;
         }
         if (!layer) {
-          const mod = await import(`/ograf-templates/${dir}/${main}`);
-          const TemplateClass = mod.default;
+          const mod = await limit(import(`/ograf-templates/${dir}/${main}`), "Laden");
           // Version (`?v=<Änderungszeit>`) gehört in den Namen: ein bearbeitetes Modul braucht ein neues Custom Element.
           const ver = (main.split("?v=")[1] || "0").replace(/[^0-9]/g, "");
           const tag = "ograf-tpl-" + templateId.toLowerCase().replace(/[^a-z0-9-]/g, "-") + "-" + ver;
-          if (!customElements.get(tag)) {
-            customElements.define(tag, TemplateClass);
-          }
+          if (!customElements.get(tag)) customElements.define(tag, mod.default);
           const el = document.createElement(tag);
           document.body.appendChild(el);
           layer = { el, templateId };
           this.layers.set(layerId, layer);
-          await el.load({ renderType: "realtime", data });
-        } else if (layer.el.updateAction) {
-          await layer.el.updateAction({ data });
+          try {
+            await limit(el.load({ renderType: "realtime", data }), "load");
+          } catch (e) {
+            // halb geladen nicht stehen lassen: das nächste „Ein“ beginnt von vorn
+            el.remove();
+            this.layers.delete(layerId);
+            throw e;
+          }
+          fire(() => el.playAction({}));
+        } else {
+          const { el } = layer;
+          fire(async () => {
+            if (el.updateAction) await el.updateAction({ data });
+            await el.playAction({});
+          });
         }
-        await layer.el.playAction({});
         startZoneLoop();
-      } catch (e) {
-        console.error("omp.show failed:", e);
-      }
+      });
+    },
+
+    // Auf eine stehende Ebene wirken (in der Reihenfolge der Befehle, ohne auf das Ende der Aktion zu warten).
+    _with(layerId, fn) {
+      return inOrder(layerId, () => {
+        const layer = this.layers.get(layerId);
+        if (layer) fire(() => fn(layer.el));
+      });
     },
 
     // Live-Änderung der Daten einer sichtbaren Ebene.
-    async update(layerId, data) {
-      const layer = this.layers.get(layerId);
-      if (!layer) return;
-      try {
-        if (layer.el.updateAction) await layer.el.updateAction({ data });
-      } catch (e) {
-        console.error("omp.update failed:", e);
-      }
+    update(layerId, data) {
+      return this._with(layerId, (el) => el.updateAction && el.updateAction({ data }));
     },
 
     // Nächster Schritt einer mehrstufigen Ebene: continueAction() des
     // Elements, falls vorhanden, sonst playAction({ goto: <Zielschritt> }).
-    async continue(layerId, step) {
-      const layer = this.layers.get(layerId);
-      if (!layer) return;
-      try {
-        if (layer.el.continueAction) await layer.el.continueAction({});
-        else await layer.el.playAction({ goto: step });
-      } catch (e) {
-        console.error("omp.continue failed:", e);
-      }
+    continue(layerId, step) {
+      return this._with(layerId, (el) => (el.continueAction ? el.continueAction({}) : el.playAction({ goto: step })));
     },
 
     // Benutzerdefinierte Aktion (OGraf customAction) einer sichtbaren Ebene.
-    async action(layerId, id, payload) {
-      const layer = this.layers.get(layerId);
-      if (!layer || !layer.el.customAction) return;
-      try {
-        await layer.el.customAction({ id, payload: payload || {} });
-      } catch (e) {
-        console.error("omp.action failed:", e);
-      }
+    action(layerId, id, payload) {
+      return this._with(layerId, (el) => el.customAction && el.customAction({ id, payload: payload || {} }));
     },
 
-    // Eine Ebene ausblenden; ohne ID alle.
-    async hide(layerId) {
-      if (layerId === undefined || layerId === null) {
-        for (const id of [...this.layers.keys()]) await this.hide(id);
-        return;
-      }
+    async _remove(layerId) {
       const layer = this.layers.get(layerId);
       if (!layer) return;
       try {
-        await layer.el.stopAction({});
-        if (layer.el.dispose) await layer.el.dispose();
+        await limit(Promise.resolve(layer.el.stopAction({})), "stopAction");
+        if (layer.el.dispose) await limit(Promise.resolve(layer.el.dispose()), "dispose");
       } catch (e) {
         console.error("omp.hide failed:", e);
       } finally {
@@ -191,9 +207,17 @@
         if (zoneState.delete(layerId)) postZones({ layer: layerId, remove: true });
       }
     },
+
+    // Eine Ebene ausblenden; ohne ID alle (gleichzeitig, nicht nacheinander).
+    hide(layerId) {
+      if (layerId === undefined || layerId === null) {
+        return Promise.all([...new Set([...this.layers.keys(), ...chains.keys()])].map((id) => this.hide(id)));
+      }
+      return inOrder(layerId, () => this._remove(layerId));
+    },
   };
 
-  // Meldet dem Node, dass `window.omp` jetzt existiert. Erst danach schickt er Befehle (s. `PageState` in pipeline.rs):
+  // Meldet dem Node, dass `window.omp` jetzt existiert. Erst danach schickt er Befehle (s. `Schedule` in pipeline.rs):
   // der erste wpesrc-Puffer kann vor diesem (verzögert ausgeführten) Modul-Skript kommen, ein `show()` davor ginge
   // ohne Meldung verloren.
   document.title = "omp-ograf-harness-ready";

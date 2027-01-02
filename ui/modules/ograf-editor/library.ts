@@ -5,12 +5,13 @@
 import RUNTIME from "./runtime.js" with { type: "text" };
 import { CanvasEditor } from "./canvas.ts";
 import "./layout-panel.ts";
+import "./preview.ts";
 import { applyScene, ensureParams, isDesigner, newDesignerPackage, parseScene, type Scene } from "./scene.ts";
 import { messages } from "./messages.ts";
 import { bytesToFiles, filesToBytes, isBinaryName, makeZip, readZipPackages } from "./zip.ts";
 import {
-  applyForm, defaultsOf, type Field, FIELD_KINDS, type FieldKind, fieldsFromSchema, type Files, formFromManifest,
-  importPackage, manifestFileName, type ManifestForm, nextFreeId, parseManifest, renamePackage, schemaFromFields, slugify,
+  applyForm, assetDataUrl, defaultsOf, type Field, FIELD_KINDS, type FieldKind, fieldsFromSchema, type Files, formFromManifest,
+  importPackage, manifestFileName, type ManifestForm, nextFreeId, parseManifest, renamePackage, sameFiles, schemaFromFields, slugify,
   stringify, validateFields,
 } from "./logic.ts";
 
@@ -121,7 +122,8 @@ class OmpOgrafLibrary extends HTMLElement {
   #list: ListEntry[] = [];
   #selected = "";
   #files: Files = {};
-  #orig = "";
+  /** Zuletzt geladener bzw. gespeicherter Stand (zum Vergleichen und Verwerfen). */
+  #orig: Files = {};
   #origId = "";
   #serverErrors: string[] = [];
   #serverWarnings: string[] = [];
@@ -137,7 +139,22 @@ class OmpOgrafLibrary extends HTMLElement {
     this.#nodeId = this.getAttribute("node-id") ?? "";
     this.#root = this.shadowRoot ?? this.attachShadow({ mode: "open" });
     void this.#loadList().then(() => this.#render());
+    this.addEventListener("keydown", this.#onKey);
   }
+
+  disconnectedCallback() {
+    this.removeEventListener("keydown", this.#onKey);
+  }
+  /** Strg+S speichert (statt des Speichern-Dialogs des Browsers). */
+  #onKey = (ev: KeyboardEvent) => {
+    if (!(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== "s") return;
+    ev.preventDefault();
+    // Felder der Leinwand übernehmen ihren Wert erst beim Verlassen
+    let a = this.#root.activeElement as HTMLElement | null;
+    while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement as HTMLElement;
+    a?.blur();
+    if (this.#dirty()) void this.#save();
+  };
 
   // ── Zugriff auf den Node ──
   async #param(name: string): Promise<unknown> {
@@ -179,7 +196,7 @@ class OmpOgrafLibrary extends HTMLElement {
       this.#canvas?.destroy();
       this.#canvas = null;
       this.#tab = isDesigner(this.#files) ? "canvas" : (this.#tab === "canvas" ? "general" : this.#tab);
-      this.#orig = JSON.stringify(this.#files);
+      this.#orig = this.#files; // `#files` wird nie verändert, sondern ersetzt
       this.#syncFields();
       this.#sourceFile = Object.keys(this.#files).find((n) => !n.endsWith(".ograf.json")) ?? "";
       this.#say("", false);
@@ -189,7 +206,7 @@ class OmpOgrafLibrary extends HTMLElement {
     this.#render();
   }
   #dirty(): boolean {
-    return this.#selected !== "" && JSON.stringify(this.#files) !== this.#orig;
+    return this.#selected !== "" && !sameFiles(this.#files, this.#orig);
   }
   #say(msg: string, bad: boolean) {
     this.#status = msg;
@@ -218,6 +235,8 @@ class OmpOgrafLibrary extends HTMLElement {
     if (dot) dot.style.display = d ? "" : "none";
     const save = this.#root.querySelector("button.save") as HTMLButtonElement | null;
     if (save) save.disabled = !d;
+    const revert = this.#root.querySelector("button.revert") as HTMLButtonElement | null;
+    if (revert) revert.disabled = !d;
   }
 
   // ── Aktionen ──
@@ -260,7 +279,7 @@ class OmpOgrafLibrary extends HTMLElement {
     if (err) return this.#say(tr("saveFailed", { why: err }), true);
     this.#selected = "";
     this.#files = {};
-    this.#orig = "";
+    this.#orig = {};
     await this.#loadList();
     this.#render();
   }
@@ -270,10 +289,20 @@ class OmpOgrafLibrary extends HTMLElement {
     const err = await this.#call("library.save", { id: this.#selected, files: this.#files });
     if (err) return this.#say(tr("saveFailed", { why: err }), true);
     const id = this.#selected;
+    const sent = this.#files;
     await this.#loadList();
-    this.#orig = "";
-    this.#selected = "";
-    await this.#open(id);
+    // Reiter, Auswahl und Rückgängig-Verlauf der Leinwand bleiben erhalten; nur das Prüfergebnis des Nodes kommt neu dazu.
+    try {
+      const pkg = (await this.#param(`library.${id}`)) as { files: Files; errors: string[]; warnings: string[] };
+      if (this.#selected !== id) return;
+      this.#orig = sameFiles(pkg.files, sent) ? sent : pkg.files;
+      if (this.#files === sent) this.#files = this.#orig; // sonst wurde während des Speicherns weitergearbeitet
+      this.#serverErrors = pkg.errors;
+      this.#serverWarnings = pkg.warnings;
+    } catch {
+      this.#orig = sent;
+    }
+    this.#render();
     this.#say(tr("saved"), false);
   }
   #export() {
@@ -298,7 +327,7 @@ class OmpOgrafLibrary extends HTMLElement {
     if (err) return this.#say(tr("renameFailed", { why: err }), true);
     err = await this.#call("library.delete", { id: old });
     if (err) this.#say(tr("renameFailed", { why: err }), true);
-    this.#orig = "";
+    this.#orig = {};
     this.#selected = "";
     await this.#loadList();
     await this.#open(id);
@@ -327,7 +356,7 @@ class OmpOgrafLibrary extends HTMLElement {
   /** Paket aus Dateien eines Archivs: ID aus dem Manifest, Manifest-Dateiname und `main` angleichen. */
   #normalizePackage(files: Files, fallbackName: string): { id: string; files: Files } | string {
     const m = parseManifest(files);
-    if (!m) return "Manifest (*.ograf.json) fehlt oder ist kein JSON";
+    if (!m) return tr("noManifest");
     const id = typeof m.id === "string" && slugify(m.id) === m.id ? m.id : slugify(String(m.name ?? fallbackName));
     if (!id) return "id";
     const had = typeof m.id === "string" ? m.id : id;
@@ -346,7 +375,7 @@ class OmpOgrafLibrary extends HTMLElement {
         return done;
       }
       if (!pk.packages.length) {
-        this.#say(tr("importFailed", { why: "Manifest (*.ograf.json) fehlt oder ist kein JSON" }), true);
+        this.#say(tr("importFailed", { why: tr("noManifest") }), true);
         return done;
       }
       skipped = pk.skipped;
@@ -484,6 +513,7 @@ class OmpOgrafLibrary extends HTMLElement {
     const spacer = this.#el("span");
     spacer.style.flex = "1";
     const save = this.#btn(tr("save"), () => void this.#save(), "primary save", !this.#dirty());
+    save.title = tr("saveHint");
     head.append(
       spacer,
       this.#tip(this.#btn(tr("testShow"), () => void this.#test("show")), tr("testHint")),
@@ -493,7 +523,7 @@ class OmpOgrafLibrary extends HTMLElement {
       this.#btn(tr("rename"), () => void this.#rename()),
       this.#btn(tr("exportBtn"), () => this.#export()),
       this.#btn(tr("delete"), () => void this.#delete()),
-      this.#btn(tr("revert"), () => this.#revert(), "", false),
+      this.#btn(tr("revert"), () => this.#revert(), "revert", !this.#dirty()),
       save,
     );
     main.append(head);
@@ -523,7 +553,7 @@ class OmpOgrafLibrary extends HTMLElement {
   }
   #revert() {
     if (!this.#dirty()) return;
-    this.#files = JSON.parse(this.#orig);
+    this.#files = this.#orig;
     this.#syncFields();
     const sc = this.#files["scene.json"] ? parseScene(this.#files["scene.json"]) : null;
     if (sc) this.#canvas?.setScene(sc);
@@ -705,7 +735,7 @@ class OmpOgrafLibrary extends HTMLElement {
         files: () => Object.keys(this.#files),
         assetUrl: (n) => this.#assetUrl(n),
         fonts: () => Object.keys(this.#files).filter((n) => /\.(woff2?|ttf)$/i.test(n)),
-        params: () => this.#fields.map((f) => ({ key: f.key, kind: f.kind })),
+        params: () => this.#fields.map((f) => ({ key: f.key, kind: f.kind, def: f.def })),
         data: () => defaultsOf(this.#fields),
         onChange: (sc) => this.#onScene(sc),
       });
@@ -714,14 +744,7 @@ class OmpOgrafLibrary extends HTMLElement {
     return this.#canvas.el;
   }
   #assetUrl(name: string): string {
-    const c = this.#files[name] ?? "";
-    const ext = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
-    if (c.startsWith("base64:")) {
-      const mime = ["woff", "woff2", "ttf"].includes(ext) ? `font/${ext}` : `image/${ext === "jpg" ? "jpeg" : ext}`;
-      return `data:${mime};base64,${c.slice(7)}`;
-    }
-    if (ext === "svg") return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(c)}`;
-    return "";
+    return assetDataUrl(this.#files, name);
   }
   /** Szene → Paketdateien (`scene.json`, erzeugtes Hauptmodul) und fehlende Parameter im Manifest-Schema. */
   #onScene(sc: Scene) {
@@ -741,7 +764,7 @@ class OmpOgrafLibrary extends HTMLElement {
       o.value = n;
       sel.append(o);
     }
-    if (!this.#files[this.#sourceFile]) this.#sourceFile = Object.keys(this.#files)[0] ?? "";
+    if (this.#files[this.#sourceFile] === undefined) this.#sourceFile = Object.keys(this.#files)[0] ?? "";
     sel.value = this.#sourceFile;
     sel.addEventListener("change", () => { this.#sourceFile = sel.value; this.#render(); });
     const isManifest = this.#sourceFile.endsWith(".ograf.json");

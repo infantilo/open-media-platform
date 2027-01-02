@@ -35,6 +35,30 @@ const START_MARGIN_MS: i64 = 150;
 /// (Messung unbelastet: Hinfahrt ≈ 150 ms, Rückfahrt ≈ 350 ms). Zur Laufzeit per `layout.setLead` (`returnMs`).
 static RETURN_EXTRA_MS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(i64::MIN);
 
+/// So viel später als die Messung der Seite gilt eine Pose am Mischer (ms): das Bild mit dem Rahmen braucht diese Zeit bis
+/// in den Mischer, die Pose dagegen nur einen HTTP-Aufruf. Standard `OMP_OGRAF_ZONE_DELAY_MS`, sonst 40 (gemessen 2027-01-02: 100 ms = PIP ein Bild hinter dem Rahmen). Zur Laufzeit per
+/// `layout.setLead` (`zoneMs`).
+static ZONE_DELAY_MS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(i64::MIN);
+
+pub fn zone_delay_ms() -> i64 {
+    use std::sync::atomic::Ordering::Relaxed;
+    let v = ZONE_DELAY_MS.load(Relaxed);
+    if v != i64::MIN {
+        return v;
+    }
+    let v = std::env::var("OMP_OGRAF_ZONE_DELAY_MS").ok().and_then(|s| s.trim().parse::<i64>().ok()).unwrap_or(40).clamp(0, 1000);
+    ZONE_DELAY_MS.store(v, Relaxed);
+    v
+}
+
+pub fn set_zone_delay_ms(ms: i64) {
+    ZONE_DELAY_MS.store(ms.clamp(0, 1000), std::sync::atomic::Ordering::Relaxed);
+}
+
+fn zone_delay() -> Duration {
+    Duration::from_millis(zone_delay_ms() as u64)
+}
+
 pub fn return_extra_ms() -> i64 {
     use std::sync::atomic::Ordering::Relaxed;
     let v = RETURN_EXTRA_MS.load(Relaxed);
@@ -384,6 +408,30 @@ fn is_active(lookup: &std::sync::OnceLock<TemplateLookup>, b: &Binding) -> bool 
     b.template.is_empty() || lookup.get().is_some_and(|f| f(&b.layer).as_deref() == Some(b.template.as_str()))
 }
 
+/// Was eine Bindung im nächsten Takt zu tun hat.
+#[derive(Debug, PartialEq)]
+enum Phase {
+    /// Der Zone folgen.
+    Follow,
+    /// Die Ebene zeigt schon eine andere Vorlage: Slot aus bzw. Fenster löschen.
+    Release,
+    Resting,
+}
+
+/// `shown`: Vorlage, die die Ebene zeigt (`None` = ausgeblendet). Beim Ausblenden folgt der Slot weiter, bis die Seite die
+/// Zone abmeldet — sonst bliebe das PIP-Bild nach „Aus“ auf Sendung stehen.
+fn phase(b: &Binding, shown: Option<&str>, st: &Applied) -> Phase {
+    if b.template.is_empty() || shown == Some(b.template.as_str()) {
+        Phase::Follow
+    } else if b.is_follow() || !(st.enabled || (b.is_window() && st.pose.is_some())) {
+        Phase::Resting
+    } else if shown.is_none() {
+        Phase::Follow
+    } else {
+        Phase::Release
+    }
+}
+
 struct MixerLink {
     peer: PeerClient,
     /// Je Bindungsebene gelesene Leinwandgröße.
@@ -418,10 +466,11 @@ fn worker(weak: std::sync::Weak<Shared>, registry: RegistryClient, zones: ZoneSt
             }
         }
         for (key, b, mut st, unbound, created) in work {
-            if !unbound && !is_active(&shared.lookup, &b) {
-                continue; // Vorlage der Ebene ist eine andere: Bindung ruht, bleibt aber gespeichert
+            let phase = phase(&b, shared.lookup.get().and_then(|f| f(&b.layer)).as_deref(), &st);
+            if !unbound && phase == Phase::Resting {
+                continue; // Bindung ruht, bleibt aber gespeichert
             }
-            let result = run_one(&mut links, &registry, &zones, &updater, &b, &mut st, unbound, created);
+            let result = run_one(&mut links, &registry, &zones, &updater, &b, &mut st, unbound || phase == Phase::Release, created);
             let mut map = shared.bindings.lock().expect("lock poisoned");
             if let Some((cur, e)) = map.get_mut(&key) {
                 if *cur != b {
@@ -521,7 +570,7 @@ fn run_one(
         }
         return Ok(None);
     }
-    let (layer_zones, seen) = if unbound { (Vec::new(), None) } else { zones.layer_seen(&b.layer) };
+    let (layer_zones, seen) = if unbound { (Vec::new(), None) } else { zones.layer_at(&b.layer, zone_delay()) };
     let zone = layer_zones.into_iter().find(|z| z.id == b.zone);
     let mut next = st.clone();
     let actions = plan(b, zone.as_ref(), canvas, &mut next);
@@ -547,7 +596,7 @@ fn run_one(
     }
     *st = next;
     let moved = actions.iter().any(|a| matches!(a, Action::SetPose(_) | Action::SetWindow(Some(_))));
-    Ok(seen.filter(|_| moved).map(|t| Instant::now().duration_since(t.max(created)).as_secs_f64() * 1000.0))
+    Ok(seen.filter(|_| moved).map(|t| Instant::now().duration_since(t.max(created)).saturating_sub(zone_delay()).as_secs_f64() * 1000.0))
 }
 
 #[cfg(test)]
@@ -585,6 +634,19 @@ mod tests {
         assert_eq!(plan(&b(), Some(&z(0.0)), (1920, 1080), &mut st), vec![Action::Enable(false)]);
         assert!(plan(&b(), None, (1920, 1080), &mut st).is_empty());
         assert_eq!(plan(&b(), Some(&z(1.0)), (1920, 1080), &mut st), vec![Action::Enable(true)]);
+    }
+
+    #[test]
+    fn slot_follows_the_exit_and_yields_to_another_template() {
+        let t = Binding { template: "T".into(), ..b() };
+        let on = Applied { enabled: true, ..Applied::default() };
+        let off = Applied::default();
+        assert_eq!(phase(&t, Some("T"), &off), Phase::Follow);
+        assert_eq!(phase(&t, None, &on), Phase::Follow, "Auslauf der Grafik");
+        assert_eq!(phase(&t, Some("U"), &on), Phase::Release);
+        assert_eq!(phase(&t, None, &off), Phase::Resting);
+        assert_eq!(phase(&t, Some("U"), &off), Phase::Resting);
+        assert_eq!(phase(&b(), None, &off), Phase::Follow, "Altbestand ohne Vorlage gilt immer");
     }
 
     #[test]

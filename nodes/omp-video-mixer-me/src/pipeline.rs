@@ -2250,7 +2250,7 @@ fn to_tai(el: &gst::Element, running: u64) -> Option<u64> {
 }
 
 /// Ursprungszeit (TAI ns) eines Bildes aus dem Stempel des MXL-Eingangs; `None` bei Schwarz und Standbildern.
-fn origin_tai(buffer: &gst::Buffer) -> Option<u64> {
+pub(crate) fn origin_tai(buffer: &gst::Buffer) -> Option<u64> {
     let meta = buffer.meta::<gst::ReferenceTimestampMeta>()?;
     (meta.reference() == omp_mediaio::mxl::tai_reference_caps().as_ref()).then(|| meta.timestamp().nseconds())
 }

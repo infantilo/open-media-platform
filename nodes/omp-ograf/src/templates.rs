@@ -62,7 +62,7 @@ impl TemplateInfo {
         serde_json::json!({
             "id": self.id,
             "label": self.label,
-            "stepCount": self.step_count,
+            "stepCount": crate::layers::step_count_json(self.step_count),
             "schema": self.schema,
             "actions": self.actions,
             "zones": self.zones,
@@ -118,7 +118,10 @@ fn load_manifest(path: &Path, dir_name: &str) -> Result<TemplateInfo, String> {
         .as_str()
         .ok_or("Feld 'main' fehlt")?
         .to_string();
-    let step_count = json["stepCount"].as_u64().unwrap_or(1) as u32;
+    let step_count = match json["stepCount"].as_i64() {
+        Some(-1) => crate::layers::STEPS_UNKNOWN,
+        n => n.and_then(|n| u32::try_from(n).ok()).unwrap_or(1),
+    };
     let schema = json["schema"].clone();
     let actions = if json["customActions"].is_array() { json["customActions"].clone() } else { Value::Array(vec![]) };
     let zones = if json["v_omp_zones"].is_array() { json["v_omp_zones"].clone() } else { Value::Array(vec![]) };
@@ -224,6 +227,20 @@ fn parse_version(v: &str) -> Option<(u32, u32, u32)> {
     Some((it.next()??, it.next()??, it.next()??))
 }
 
+/// Legt die bisherige Fassung einer mitgelieferten Vorlage vor dem Ersetzen unter `.vorherige/<Name>-<Version>/` ab: wer sie im
+/// Editor geändert hat, ohne die Version zu erhöhen, verliert seine Arbeit so nicht. Vorhandene Ablagen bleiben unberührt.
+fn keep_previous(dir: &Path, version: &str) {
+    let (Some(root), Some(name)) = (dir.parent(), dir.file_name()) else { return };
+    let safe: String = version.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' { c } else { '_' }).collect();
+    let target = root.join(".vorherige").join(format!("{}-{safe}", name.to_string_lossy()));
+    if target.exists() || std::fs::create_dir_all(&target).is_err() {
+        return;
+    }
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.path().is_file()) {
+        let _ = std::fs::copy(e.path(), target.join(e.file_name()));
+    }
+}
+
 /// Ältere Installationen tragen eine ältere Fassung der mitgelieferten Vorlage (das Datenverzeichnis wird nur einmal befüllt):
 /// ist die installierte `version` kleiner als die des Programms, werden Manifest und Modul ersetzt. Ohne lesbare Version
 /// (vom Nutzer umgebaut) bleibt die Vorlage unberührt.
@@ -233,6 +250,7 @@ pub(crate) fn upgrade_builtin(dir: &Path, name: &str, manifest: &str, module: &s
     let Ok(json) = serde_json::from_str::<Value>(&raw) else { return };
     let (Some(old), Ok(new)) = (json["version"].as_str().and_then(parse_version), serde_json::from_str::<Value>(manifest)) else { return };
     if new["version"].as_str().and_then(parse_version).is_some_and(|n| old < n) {
+        keep_previous(dir, json["version"].as_str().unwrap_or("alt"));
         let _ = std::fs::write(&path, manifest);
         let _ = std::fs::write(dir.join(format!("{name}.js")), module);
     }
@@ -276,9 +294,14 @@ pub fn ensure_builtin_broadcast_set(templates_root: &Path) {
         let install = match std::fs::read_to_string(&mpath) {
             Err(_) => true, // noch nicht vorhanden
             Ok(raw) => {
-                let old = serde_json::from_str::<Value>(&raw).ok().and_then(|j| j["version"].as_str().and_then(parse_version));
+                let version = serde_json::from_str::<Value>(&raw).ok().and_then(|j| j["version"].as_str().map(str::to_string));
+                let old = version.as_deref().and_then(parse_version);
                 let new = serde_json::from_str::<Value>(manifest).ok().and_then(|j| j["version"].as_str().and_then(parse_version));
-                matches!((old, new), (Some(o), Some(n)) if o < n) // ohne lesbare Version: vom Nutzer umgebaut, bleibt
+                let newer = matches!((old, new), (Some(o), Some(n)) if o < n); // ohne lesbare Version: vom Nutzer umgebaut, bleibt
+                if newer {
+                    keep_previous(&dir, version.as_deref().unwrap_or("alt"));
+                }
+                newer
             }
         };
         if install && std::fs::create_dir_all(&dir).is_ok() {
@@ -388,6 +411,8 @@ mod upgrade_tests {
         let now: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
         assert!(now.get("designWidth").is_none() && now["v_omp_zones"].is_array());
         assert_ne!(std::fs::read_to_string(dir.join("pip-wall").join("pip-wall.js")).unwrap(), "alt"); // Modul mit ersetzt
+        assert_eq!(std::fs::read_to_string(dir.join(".vorherige/pip-wall-1.0.0/pip-wall.js")).unwrap(), "alt"); // alte Fassung aufgehoben
+        assert!(scan_templates(&dir).iter().all(|t| !t.dir.starts_with('.')));
         std::fs::write(&p, r#"{"id":"pip-wall","name":"meins"}"#).unwrap(); // vom Nutzer geändert: bleibt
         ensure_builtin_pip_wall(&dir);
         assert!(std::fs::read_to_string(&p).unwrap().contains("meins"));

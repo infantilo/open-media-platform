@@ -1,7 +1,7 @@
 {
   "$schema": "https://ograf.ebu.io/v1/specification/json-schemas/graphics/schema.json",
   "id": "omp-ticker",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "OMP_Newsticker (Laufband)",
   "description": "Laufband am unteren Rand mit Label; Text läuft endlos von rechts nach links. Mehrere Meldungen mit Trennzeichen „  •  “ im Textfeld.",
   "author": {

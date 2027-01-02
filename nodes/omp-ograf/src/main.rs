@@ -13,9 +13,11 @@ mod library;
 #[cfg(test)]
 mod frame_probe;
 mod pipeline;
+mod shm_guard;
 mod subtitles;
 mod templates;
 mod uibundle;
+mod v210;
 mod zones;
 
 use std::path::PathBuf;
@@ -273,6 +275,8 @@ impl ParamStore for OgrafStore {
                 ParamSpec { name: "layout".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
                 // Kapitel 90.4: Bibliothek der Vorlagen-Pakete (JSON-Array mit valid/errors/warnings/files); `library.<id>` liefert die Dateien.
                 ParamSpec { name: "library".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
+                // Bildrate des Renderers (JSON: active, fps, changedFps = Bilder mit geändertem Inhalt, visible = etwas ist zu sehen) für das Panel.
+                ParamSpec { name: "render".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
                 ParamSpec { name: "timecodeFlowId".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
             ],
             methods: vec![
@@ -416,6 +420,9 @@ impl ParamStore for OgrafStore {
         if let Some(id) = name.strip_prefix("library.") {
             return library::read(&self.templates_root, id);
         }
+        if name == "render" {
+            return Some(self.pipeline.render_json());
+        }
         if name == "timecodeFlowId" {
             return Some(serde_json::json!(self.timecode.connected_flow_id()));
         }
@@ -449,7 +456,7 @@ impl ParamStore for OgrafStore {
                     .ok_or(InvokeError::Unknown)?;
                 let templates = self.templates.read().expect("lock poisoned");
                 let info = templates::find_by_id(&templates, template_id)
-                    .ok_or(InvokeError::Unknown)?;
+                    .ok_or_else(|| InvokeError::Message(format!("Vorlage „{template_id}“ nicht gefunden")))?;
                 let (dir, main) = templates::module_url(&self.templates_root, info);
                 let mut data = templates::schema_defaults(&info.schema);
                 if let Some(Value::Object(overrides)) = args.get("data") {
@@ -487,12 +494,15 @@ impl ParamStore for OgrafStore {
                 let Some(Value::Object(patch)) = args.get("data") else {
                     return Err(InvokeError::Unknown);
                 };
-                let full = self
-                    .layers
-                    .lock()
-                    .expect("lock poisoned")
-                    .update(layer_id, patch)
-                    .ok_or(InvokeError::Unknown)?;
+                let missing = || InvokeError::Message(format!("Grafik „{layer_id}“ steht nicht"));
+                let template_id = self.layers.lock().expect("lock poisoned").template_of(layer_id).ok_or_else(missing)?;
+                // Textwerte wie bei `show` an das Schema anpassen ("1" → true, "3" → 3).
+                let mut patch = Value::Object(patch.clone());
+                if let Some(info) = templates::find_by_id(&self.templates.read().expect("lock poisoned"), &template_id) {
+                    templates::coerce_to_schema(&info.schema, &mut patch);
+                }
+                let patch = patch.as_object().cloned().unwrap_or_default();
+                let full = self.layers.lock().expect("lock poisoned").update(layer_id, &patch).ok_or_else(missing)?;
                 self.pipeline.send(pipeline::Command::Update {
                     layer_id: layer_id.to_string(),
                     data: full,
@@ -536,10 +546,7 @@ impl ParamStore for OgrafStore {
             "hide" => {
                 let id = args.get("layerId").and_then(Value::as_str).filter(|s| !s.is_empty());
                 let removed = self.layers.lock().expect("lock poisoned").hide(id);
-                match id {
-                    Some(l) => self.zones.clear(l),
-                    None => self.zones.clear_all(),
-                }
+                // Die Zonen meldet die Seite selbst ab, wenn die Ebene nach ihrem Auslauf verschwunden ist (PIPs folgen bis dahin).
                 // Eine unbekannte/bereits ausgeblendete Ebene ist kein Fehler
                 // (idempotent), schickt aber auch nichts an die Pipeline.
                 if id.is_none() || !removed.is_empty() {
@@ -568,6 +575,9 @@ impl ParamStore for OgrafStore {
                 layout::set_follow_lead_ms(ms as i64);
                 if let Some(r) = args.get("returnMs").and_then(Value::as_f64).filter(|v| v.is_finite()) {
                     layout::set_return_extra_ms(r as i64);
+                }
+                if let Some(z) = args.get("zoneMs").and_then(Value::as_f64).filter(|v| v.is_finite()) {
+                    layout::set_zone_delay_ms(z as i64);
                 }
                 Ok(())
             }
@@ -718,8 +728,28 @@ fn env_or(key: &str, fallback: &str) -> String {
     std::env::var(key).unwrap_or_else(|_| fallback.to_string())
 }
 
+/// Ohne Grafikkarte zeichnet WebKit über Mesas Software-Renderer, der je CPU-Kern einen Thread startet. Bei der Bildgröße
+/// einer Grafik warten diese Threads größtenteils aufeinander. Gemessen 2027-01-01 (Laufband, 4 Kerne/8 Threads, mit Abholung
+/// zu 50/s, s. `pipeline::render_fps`): 720p mit 2 Threads 173 % CPU bei 20 Bildern/s, mit 8 Threads und 25/s 406 % bei 17;
+/// 1080p braucht 4. Deshalb richtet sich die Zahl nach der Bildfläche. Eine eigene Vorgabe (`LP_NUM_THREADS`) hat Vorrang;
+/// mit Grafikkarte ist der Wert wirkungslos.
+fn software_gl_threads(width: u32, height: u32, cores: usize) -> usize {
+    let wanted = (width as usize * height as usize / (1280 * 360)).max(2);
+    wanted.min(cores.max(1))
+}
+
+fn limit_software_gl_threads() {
+    if std::env::var_os("LP_NUM_THREADS").is_none() {
+        let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
+        let n = software_gl_threads(pipeline::width(), pipeline::height(), cores);
+        // SAFETY: erster Aufruf in `main`, es läuft noch kein weiterer Thread.
+        unsafe { std::env::set_var("LP_NUM_THREADS", n.to_string()) };
+    }
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    limit_software_gl_threads();
     let label = env_or("OMP_LABEL", "OGraf");
     let host = env_or("OMP_HOST", "127.0.0.1");
     let port: u16 = env_or("OMP_PORT", "9330").parse()?;
@@ -788,7 +818,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     };
 
     let media_ready_pipeline = pipeline_handle.clone();
-    let key_bridge_heartbeat = pipeline_handle.key_bridge_heartbeat_handle();
+    let bridge_heartbeat = pipeline_handle.bridge_heartbeat_handle();
     let main_loop_heartbeat = pipeline_handle.main_loop_heartbeat_handle();
 
     let timecode = Arc::new(omp_mediaio::mxl::TimecodeInput::new());
@@ -925,7 +955,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // omp_node_sdk::liveness::LivenessMonitor (docs/decisions.md
     // Nachtrag 130-132).
     handle.register_worker("pipeline", pipeline_heartbeat);
-    handle.register_worker("alpha-key-bridge", key_bridge_heartbeat);
+    handle.register_worker("output-bridge", bridge_heartbeat);
     handle.register_worker("glib-main-loop", main_loop_heartbeat);
 
     let events = async {
@@ -936,6 +966,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     let message = omp_node_sdk::errcode::tag(&message);
                     eprintln!("omp-ograf: pipeline error: {message}");
                     handle.publish_alert(message).await;
+                }
+                pipeline::Event::Fatal(message) => {
+                    let message = omp_node_sdk::errcode::tag(&message);
+                    eprintln!("omp-ograf: {message} — Neustart nötig, Prozess endet");
+                    let _ = tokio::time::timeout(std::time::Duration::from_secs(2), handle.publish_alert(message)).await;
+                    // Kein geordneter Abbau (auch keine atexit-Aufräumer): der griffe auf die tote Seite zu und bräche mit
+                    // SIGABRT ab. Der Launcher startet den Node neu.
+                    unsafe extern "C" {
+                        fn _exit(code: i32) -> !;
+                    }
+                    // SAFETY: `_exit` kehrt nicht zurück und hat keine Vorbedingung.
+                    unsafe { _exit(1) };
                 }
             }
         }
@@ -959,6 +1001,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 #[cfg(test)]
 mod harness_tests {
     use super::*;
+
+    #[test]
+    fn gl_threads_follow_the_picture_size() {
+        assert_eq!(software_gl_threads(640, 360, 8), 2);
+        assert_eq!(software_gl_threads(1280, 720, 8), 2);
+        assert_eq!(software_gl_threads(1920, 1080, 8), 4);
+        assert_eq!(software_gl_threads(3840, 2160, 8), 8);
+        assert_eq!(software_gl_threads(1920, 1080, 2), 2);
+    }
 
     /// Regression: `wpesrc` trägt kein Node-API-Token; ohne öffentliche Route lieferte der Harness-Server 401 und die Grafik
     /// erschien nur als Fehlertext.

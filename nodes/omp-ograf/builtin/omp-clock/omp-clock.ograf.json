@@ -1,7 +1,7 @@
 {
   "$schema": "https://ograf.ebu.io/v1/specification/json-schemas/graphics/schema.json",
   "id": "omp-clock",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "OMP_Uhr / Countdown",
   "description": "Uhrzeit, Countdown (bis Zeitpunkt oder für n Sekunden ab Einblenden) oder Stoppuhr in einer Bildecke.",
   "author": {

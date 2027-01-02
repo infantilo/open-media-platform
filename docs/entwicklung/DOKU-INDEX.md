@@ -193,6 +193,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8921 Kapitel 194 — Abrechnung: Kostenstellen, Verbrauchsbuch, Umlage (31.12.2026)
 8935 Kapitel 195 — Abrechnung Stufe 2: Jobs, Speicher, Nummer beim Start, Abschluss (31.12.2026)
 8956 Kapitel 196 — Metadaten im As-Run, Nachbesserungen nach Live-Prüfung (01.01.2027)
+8976 Kapitel 197 — OGraf: Rechenlast, Ausgang, Layout-Kopplung, Editor; Absturzschutz (02.01.2027)
 
 ## ARCHITECTURE.md
 

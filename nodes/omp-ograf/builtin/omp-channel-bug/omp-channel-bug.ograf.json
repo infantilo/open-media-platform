@@ -1,7 +1,7 @@
 {
   "$schema": "https://ograf.ebu.io/v1/specification/json-schemas/graphics/schema.json",
   "id": "omp-channel-bug",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "OMP_Senderlogo (Bug)",
   "description": "Senderlogo oder Kurzname in einer Bildecke; Logo als Bilddatei im Paket oder Adresse. Blendet weich ein.",
   "author": {

@@ -1,7 +1,7 @@
 import { assertEquals, assertNotEquals } from "jsr:@std/assert@1";
-import {
-  applyForm, defaultsOf, exportPackage, fieldsFromSchema, formFromManifest, importPackage, nextFreeId, parseManifest,
-  renamePackage, schemaFromFields, SCHEMA_URL, slugify, validateFields,
+import { swatchColor,
+  applyForm, assetDataUrl, defaultsOf, exportPackage, fieldsFromSchema, formFromManifest, importPackage, nextFreeId, parseManifest,
+  renamePackage, sameFiles, schemaFromFields, SCHEMA_URL, slugify, validateFields,
 } from "./logic.ts";
 
 Deno.test("slugify löst Umlaute und Sonderzeichen auf", () => {
@@ -143,4 +143,28 @@ Deno.test("Formular: Vorschaubild wird gesetzt und entfernt", () => {
   assertEquals(formFromManifest(m).thumbnail, "vorschau.png");
   const m2 = applyForm(m, { ...f, thumbnail: "" }, "x");
   assertEquals("thumbnails" in m2, false);
+});
+
+Deno.test("sameFiles vergleicht dateiweise, auch hinzugekommene und entfernte Dateien", () => {
+  const a = { "x.js": "1", "b.png": "base64:AA" };
+  assertEquals(sameFiles(a, { "b.png": "base64:AA", "x.js": "1" }), true);
+  assertEquals(sameFiles(a, { ...a, "x.js": "2" }), false);
+  assertEquals(sameFiles(a, { ...a, "y.js": "" }), false);
+  assertEquals(sameFiles(a, { "x.js": "1", "c.png": "base64:AA" }), false);
+});
+
+Deno.test("assetDataUrl: Bild, Schrift, SVG als Text, sonst leer", () => {
+  const f = { "a.jpg": "base64:AA", "s.woff2": "base64:BB", "l.svg": "<svg/>", "m.js": "x" };
+  assertEquals(assetDataUrl(f, "a.jpg"), "data:image/jpeg;base64,AA");
+  assertEquals(assetDataUrl(f, "s.woff2"), "data:font/woff2;base64,BB");
+  assertEquals(assetDataUrl(f, "l.svg"), "data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E");
+  assertEquals(assetDataUrl(f, "m.js"), "");
+  assertEquals(assetDataUrl(f, "fehlt.png"), "");
+});
+
+Deno.test("swatchColor: gebundene und abweichende Schreibweisen zeigen ihre Farbe", () => {
+  const p = [{ key: "farbe", def: "#4285F4" }];
+  const got = ["{{farbe}}", "{{ farbe }}", "#abc", "#11223380", "{{fehlt}}", "red", undefined].map((v) => swatchColor(v, p));
+  const want = ["#4285f4", "#4285f4", "#aabbcc", "#112233", "#000000", "#000000", "#000000"];
+  if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(JSON.stringify(got));
 });

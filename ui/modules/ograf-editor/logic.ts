@@ -29,6 +29,23 @@ export function nextFreeId(base: string, taken: Iterable<string>): string {
   return `${b.slice(0, 50)}-${Date.now() % 100000}`;
 }
 
+/** Gleicher Inhalt? Vergleicht dateiweise (unveränderte Dateien sind derselbe String, auch große Bilder kosten dann nichts). */
+export function sameFiles(a: Files, b: Files): boolean {
+  const ka = Object.keys(a);
+  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
+}
+
+/** Bild- oder Schriftdatei des Pakets als Data-URL (Binärdateien liegen als `base64:…` vor, SVG als Text); sonst leer. */
+export function assetDataUrl(files: Files, name: string): string {
+  const c = files[name] ?? "";
+  const ext = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+  if (c.startsWith("base64:")) {
+    const mime = ["woff", "woff2", "ttf"].includes(ext) ? `font/${ext}` : `image/${ext === "jpg" ? "jpeg" : ext === "svg" ? "svg+xml" : ext}`;
+    return `data:${mime};base64,${c.slice(7)}`;
+  }
+  return ext === "svg" ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(c)}` : "";
+}
+
 export function manifestFileName(files: Files): string | null {
   return Object.keys(files).find((n) => n.endsWith(".ograf.json")) ?? null;
 }
@@ -305,4 +322,13 @@ export function renamePackage(files: Files, from: string, to: string): Files {
   }
   out[`${to}.ograf.json`] = stringify({ ...m, id: to, main: newMain });
   return out;
+}
+
+/** Farbe für das Farbwahlfeld (kennt nur `#rrggbb`): `{{key}}` wird durch die Vorgabe des Parameters ersetzt,
+ *  `#rgb` und `#rrggbbaa` werden umgerechnet; alles andere ergibt Schwarz. */
+export function swatchColor(value: string | undefined, params: { key: string; def?: string }[]): string {
+  const bound = /^\{\{\s*(\w+)\s*\}\}$/.exec((value ?? "").trim());
+  const v = (bound ? params.find((p) => p.key === bound[1])?.def : value)?.trim() ?? "";
+  if (/^#[0-9a-fA-F]{3}$/.test(v)) return "#" + [...v.slice(1)].map((c) => c + c).join("").toLowerCase();
+  return /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(v) ? v.slice(0, 7).toLowerCase() : "#000000";
 }
