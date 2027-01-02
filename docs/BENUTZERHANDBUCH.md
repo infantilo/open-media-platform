@@ -3904,6 +3904,31 @@ Fläche: die gewünschte Quelle mit **Monitor 1** verbinden.
 | Hintergrund: Unschärfe / Bodenlinie | 0 % / 100 % | 0 % / 68 % |
 | Monitorflächen → Erkennen | Grün | Grün |
 
+**Weitere Sets** (Nachrichten, Talk, Wahl/Debatte, Kultur) erzeugt
+`deno run -A docs/examples/virtual-studio/broadcast-sets.mjs data/media/studio`. Kulisse jeweils **leer**, Monitorflächen → **Grün**.
+Im Bedienfeld stehen Bilder aus diesem Ordner mit Vorsatz, z. B. `studio/news-hintergrund.png`.
+
+| Set | Hintergrund | Vordergrund | Monitorflächen |
+|---|---|---|---|
+| Nachrichten (sitzend) | `news-hintergrund.png` | `news-tisch.png` | 2 |
+| Talk | `talk-hintergrund.png` | `talk-tisch.png` (Beistelltisch rechts) | keine |
+| Wahl / Debatte (stehend) | `wahl-hintergrund.png` | `wahl-pult.png` | 1 |
+| Kultur / Magazin | `kultur-hintergrund.png` | leer | 1 |
+
+**Eigene Sets aus Blender.** Das Skript `docs/examples/virtual-studio/blender/omp_export.py` rendert aus einer `.blend`-Datei je
+Kamera Hintergrund, Vordergrund und die passenden Werte (gerechnet auf der CPU, keine Grafikkarte nötig):
+
+```
+blender -b set.blend -P docs/examples/virtual-studio/blender/omp_export.py -- --out data/media/studio --name news --size 1920x1080
+```
+
+Im Set gilt: Was vor der Person steht (Tisch, Pult), liegt in der Sammlung **Vordergrund**. Objekte, deren Name mit **Monitor**
+beginnt, werden grüne Monitorflächen (der Node nutzt zwei). Ein Leerobjekt **Person** am Standort der Füße bestimmt die Bodenlinie.
+Für jede Kamera entstehen `<name>-<kamera>-hintergrund.png`, gegebenenfalls `…-vordergrund.png` und eine `.json` mit den Werten,
+die im Bedienfeld einzustellen sind (Bodenlinie, Monitorflächen, Rand 20 %). `--size` ist das Format der Kamera, `--samples` die
+Güte, `--camera` wählt einzelne Kameras. Die Bilder gelten für den Standort der Blender-Kamera: Schwenk und Zoom im Rand gehen,
+echte Kamerafahrten nicht. Ein Beispielset baut `blender -b -P …/blender/demo_set.py -- demo.blend`.
+
 `demo-inhalt-stadion.png` und `demo-inhalt-wetterkarte.png` sind Beispielbilder für die Videowand. Mit **Speichern** unter
 „Voreinstellungen“ lässt sich jeder Stand unter einem Namen ablegen.
 
