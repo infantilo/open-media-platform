@@ -27,6 +27,11 @@ const T = (() => {
       "tracking.rawWide": "Zoomwert weit", "tracking.rawTele": "Zoomwert tele", "tracking.distance": "Abstand zur Person", reference: "Jetzige Lage als Bezug", trackOn: "Daten kommen an", trackOff: "keine Daten",
       presets: "Voreinstellungen", name: "Name", save: "Speichern", recall: "Abrufen", del: "Löschen", delAsk: "Voreinstellung „{n}“ löschen?", overwrite: "Voreinstellung „{n}“ überschreiben?", noPresets: "Noch keine gespeichert.",
       cpu: "{ms} ms je Bild · {p} % der Bildzeit · {d} Bilder ausgelassen", idle: "Sparbetrieb: am Ausgang liest niemand — nur jedes 5. Bild wird berechnet", idleMark: "Reduzierte Bildrate — am Ausgang liest niemand", fail: "Fehler: {d}", reset: "Doppelklick: Vorgabe",
+      e3d: "3D-Set aus Splat-Datei", "e3d.open": "Editor öffnen", "e3d.close": "Editor schließen", "e3d.file": "Splat-Datei (.ply)", "e3d.load": "Laden", "e3d.upload": "Hochladen …", "e3d.sets": "Gespeicherte Sets", "e3d.edit": "Bearbeiten",
+      "e3d.none": "Zuerst eine .ply-Datei laden (aus einem Aufnahmeprogramm für Gaussian Splatting).", "e3d.badType": "Nur .ply-Dateien", "e3d.busy": "Rechnet …", "e3d.info": "{p} Punkte · Vorschau {ms} ms · ohne Bild {h} %",
+      "e3d.look": "Umsehen", "e3d.floor": "Boden ausrichten", "e3d.person": "Person hinstellen", "e3d.floorStep": "Boden: Punkt {n} von 3 anklicken (weit auseinander, nicht auf einer Linie)", "e3d.personStep": "Auf den Boden klicken, wo die Person steht", "e3d.floorBad": "Die drei Punkte liegen auf einer Linie — noch einmal",
+      "e3d.move": "Ziehen: umsehen · W/S vor und zurück · A/D seitlich · Q/E auf und ab · Mausrad vor und zurück (Vorschau anklicken)", "e3d.fov": "Bildwinkel", "e3d.near": "Ausblenden bis Abstand", "e3d.far": "Sichtweite", "e3d.speed": "Schrittweite",
+      "e3d.flip": "Kopfüber drehen", "e3d.frontOnly": "Nur zeigen, was vor die Person kommt", "e3d.name": "Name des Sets", "e3d.save": "Speichern und verwenden", "e3d.saved": "Set „{n}“ gespeichert und eingestellt", "e3d.overwrite": "Das Set „{n}“ gibt es schon. Ersetzen?", "e3d.hint": "Monitorfläche: nach dem Speichern oben bei „Monitorflächen“ eine freie Fläche wählen und die Ecken ziehen.",
     },
     en: {
       program: "Program", source: "Camera", matte: "Matte", backdrop: "Background",
@@ -52,6 +57,11 @@ const T = (() => {
       "tracking.rawWide": "Zoom value wide", "tracking.rawTele": "Zoom value tele", "tracking.distance": "Distance to person", reference: "Use current position as reference", trackOn: "data arriving", trackOff: "no data",
       presets: "Presets", name: "Name", save: "Save", recall: "Recall", del: "Delete", delAsk: "Delete preset “{n}”?", overwrite: "Overwrite preset “{n}”?", noPresets: "None saved yet.",
       cpu: "{ms} ms per frame · {p} % of the frame time · {d} frames skipped", idle: "Saving power: nothing reads the output — only every 5th frame is computed", idleMark: "Reduced frame rate — nothing reads the output", fail: "Error: {d}", reset: "Double-click: default",
+      e3d: "3D set from splat file", "e3d.open": "Open editor", "e3d.close": "Close editor", "e3d.file": "Splat file (.ply)", "e3d.load": "Load", "e3d.upload": "Upload …", "e3d.sets": "Saved sets", "e3d.edit": "Edit",
+      "e3d.none": "Load a .ply file first (from a Gaussian splatting capture program).", "e3d.badType": ".ply files only", "e3d.busy": "Computing …", "e3d.info": "{p} points · preview {ms} ms · without picture {h} %",
+      "e3d.look": "Look around", "e3d.floor": "Level floor", "e3d.person": "Place person", "e3d.floorStep": "Floor: click point {n} of 3 (far apart, not on one line)", "e3d.personStep": "Click the floor where the person stands", "e3d.floorBad": "The three points lie on one line — try again",
+      "e3d.move": "Drag to look · W/S forward and back · A/D sideways · Q/E up and down · mouse wheel forward and back (click the preview)", "e3d.fov": "Field of view", "e3d.near": "Hide up to distance", "e3d.far": "View distance", "e3d.speed": "Step size",
+      "e3d.flip": "Turn upside down", "e3d.frontOnly": "Show only what goes in front of the person", "e3d.name": "Name of the set", "e3d.save": "Save and use", "e3d.saved": "Set “{n}” saved and applied", "e3d.overwrite": "The set “{n}” already exists. Replace it?", "e3d.hint": "Screen area: after saving, choose a free area under “Screen areas” above and drag the corners.",
     },
   };
   const lang = document.documentElement.lang === "en" ? "en" : "de";
@@ -134,6 +144,12 @@ const STYLE = `
   .quad svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   .quad polygon { fill: none; stroke: #ffd24a; stroke-width: 2; vector-effect: non-scaling-stroke; }
   .quad i { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid #ffd24a; background: #000a; cursor: move; }
+  .e3d .view { position: relative; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--bd); max-width: 960px; touch-action: none; cursor: grab; outline: 0; }
+  .e3d .view:focus { border-color: var(--acc); }
+  .e3d .view.pick { cursor: crosshair; }
+  .e3d .view img { width: 100%; height: 100%; display: block; user-select: none; }
+  .e3d .view b { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; background: #ffd24a; border: 2px solid #000; pointer-events: none; }
+  .e3d .view b.who { background: var(--acc); width: 16px; height: 16px; margin: -8px 0 0 -8px; }
   .edit { visibility: hidden; } .editing .edit { visibility: visible; }
   [hidden] { display: none !important; }
 `;
@@ -145,6 +161,174 @@ const ask = (shadow, text) => new Promise((done) => {
     h("p", { style: "margin:0 0 12px" }, text), h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { onclick: () => end(false) }, document.documentElement.lang === "en" ? "Cancel" : "Abbrechen"), h("button", { class: "on", onclick: () => end(true) }, "OK")));
   shadow.append(d); d.showModal();
 });
+
+// ── Editor für 3D-Sets (Kap. 198.2). Kamera = Ort, Richtung (gier, nick) und „oben“; gerechnet wird im Node.
+const add = (a, b, k = 1) => a.map((v, i) => v + k * b[i]);
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit3 = (a) => { const n = Math.hypot(...a); return n > 1e-9 ? a.map((v) => v / n) : null; };
+// Bezugsachsen quer zu „oben“: vorn aus der z-Achse (sonst x), rechts dazu.
+const ground = (up) => { const z = Math.abs(up[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]; const f = unit3(add(z, up, -dot3(z, up))); return [f, cross3(f, up)]; };
+const forwardOf = (c) => { const [f, r] = ground(c.up); return add(add([0, 0, 0], add(f.map((v) => v * Math.cos(c.yaw)), r, Math.sin(c.yaw)), Math.cos(c.pitch)), c.up, Math.sin(c.pitch)); };
+const anglesOf = (c, fwd) => { const [f, r] = ground(c.up); const h = dot3(fwd, c.up); c.pitch = Math.asin(Math.max(-1, Math.min(1, h))); c.yaw = Math.atan2(dot3(fwd, r), dot3(fwd, f)); };
+
+function editor3d({ base, shadow, json, h: el, ask: confirm, show, say, errText, upload }) {
+  let open = false, seq = Date.now() % 1e9, st = null, cam = null, person = null, mode = "look", points = [], shownSeq = 0, viewSeq = 0, waiting = null, url = null;
+  const send = async (request) => {
+    const r = await fetch(`${base}/methods/set3d`, { method: "POST", headers: json, body: JSON.stringify({ request: JSON.stringify(request) }) }).catch((e) => ({ ok: false, text: async () => String(e) }));
+    if (!r.ok) show(await errText(r));
+    return r.ok;
+  };
+  const job = (action, more) => { const id = ++seq; return send({ seq: id, action, file: st?.info?.file, ...more }).then((ok) => { if (ok) tick(true); return ok && id; }); };
+  const camera = () => ({ eye: cam.eye, target: add(cam.eye, forwardOf(cam)), up: cam.up, fov: Number(fov.value), near: Number(near.value) * st.info.radius, far: Number(far.value) >= 10 ? 1e9 : Number(far.value) * st.info.radius });
+  // Beim Ziehen höchstens ein Auftrag unterwegs; die jüngste Stellung folgt danach.
+  let busy = false, again = false;
+  const render = async () => {
+    if (!cam) return;
+    if (busy) { again = true; return; }
+    busy = true;
+    viewSeq = await job("view", { camera: camera(), person, frontOnly: frontOnly.checked });
+    if (!viewSeq) busy = false;
+    marks();
+  };
+  const file = el("select"), sets = el("select"), state = el("div", { class: "meta" }), step = el("div", { class: "note" });
+  const img = el("img", { alt: "", draggable: "false", hidden: true }), view = el("div", { class: "view", tabindex: "0" }, img);
+  const slider = (label, min, max, st_, def) => { const i = el("input", { type: "range", min, max, step: st_, value: def, oninput: () => render() }); return [i, el("label", { class: "sl" }, el("span", {}, T(label)), i, el("span"))]; };
+  const [fov, fovRow] = slider("e3d.fov", 20, 110, 1, 60), [near, nearRow] = slider("e3d.near", 0, 1, 0.01, 0), [far, farRow] = slider("e3d.far", 0.5, 10, 0.1, 10), [speed, speedRow] = slider("e3d.speed", 0.01, 0.3, 0.01, 0.06);
+  speed.oninput = null;
+  const frontOnly = el("input", { type: "checkbox", onchange: () => render() });
+  const name = el("input", { type: "text", maxlength: "60", placeholder: T("e3d.name") });
+  const marks = () => {
+    view.querySelectorAll("b").forEach((b) => b.remove());
+    if (!cam) return;
+    const f = forwardOf(cam), r = unit3(cross3(f, cam.up)), d = cross3(f, r), focal = 0.5 / Math.tan((Number(fov.value) * Math.PI) / 360);
+    for (const [p, cls] of [...points.map((p) => [p, ""]), ...(person ? [[person, "who"]] : [])]) {
+      const rel = add(p, cam.eye, -1), z = dot3(rel, f);
+      if (z <= 0) continue;
+      const x = 0.5 + (dot3(rel, r) / z) * focal, y = 0.5 + ((dot3(rel, d) / z) * focal * 16) / 9;
+      if (x >= 0 && x <= 1 && y >= 0 && y <= 1) view.append(el("b", { class: cls, style: `left:${x * 100}%;top:${y * 100}%` }));
+    }
+  };
+  const setMode = (m) => {
+    mode = m; points = [];
+    for (const [b, v] of modes) b.classList.toggle("on", v === m);
+    view.classList.toggle("pick", m !== "look");
+    step.textContent = m === "floor" ? T("e3d.floorStep", { n: 1 }) : m === "person" ? T("e3d.personStep") : "";
+    marks();
+  };
+  const modes = ["look", "floor", "person"].map((v) => [el("button", { onclick: () => setMode(v) }, T(`e3d.${v}`)), v]);
+  const picked = (p) => {
+    if (mode === "person") { person = p; setMode("look"); return render(); }
+    points.push(p);
+    if (points.length < 3) { step.textContent = T("e3d.floorStep", { n: points.length + 1 }); return marks(); }
+    const [a, b, c] = points, ab = add(b, a, -1), ac = add(c, a, -1);
+    let n = cross3(ab, ac);
+    if (Math.hypot(...n) < 0.05 * Math.hypot(...ab) * Math.hypot(...ac)) { setMode("floor"); step.textContent = T("e3d.floorBad"); return; }
+    n = unit3(n);
+    if (dot3(n, add(cam.eye, a, -1)) < 0) n = n.map((v) => -v);
+    const fwd = forwardOf(cam);
+    cam.up = n; anglesOf(cam, fwd); setMode("look"); render();
+  };
+  const move = (forward, right, upwards) => {
+    if (!cam) return;
+    const [f, r] = ground(cam.up), s = Number(speed.value) * st.info.radius;
+    const ahead = add(f.map((v) => v * Math.cos(cam.yaw)), r, Math.sin(cam.yaw)), side = cross3(ahead, cam.up);
+    cam.eye = add(add(add(cam.eye, ahead, forward * s), side, right * s), cam.up, upwards * s);
+    render();
+  };
+  let from = null;
+  view.addEventListener("pointerdown", (e) => {
+    view.focus(); e.preventDefault();
+    if (!cam) return;
+    if (mode !== "look") {
+      const r = img.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      if (x >= 0 && x <= 1 && y >= 0 && y <= 1) job("pick", { x, y }).then((id) => { waiting = id; });
+      return;
+    }
+    from = [e.clientX, e.clientY]; view.setPointerCapture(e.pointerId);
+  });
+  view.addEventListener("pointermove", (e) => {
+    if (!from) return;
+    const k = (Number(fov.value) * Math.PI) / 180 / view.clientWidth;
+    cam.yaw -= (e.clientX - from[0]) * k; cam.pitch = Math.max(-1.4, Math.min(1.4, cam.pitch + (e.clientY - from[1]) * k));
+    from = [e.clientX, e.clientY]; render();
+  });
+  for (const ev of ["pointerup", "pointercancel"]) view.addEventListener(ev, () => { from = null; });
+  view.addEventListener("wheel", (e) => { e.preventDefault(); move(e.deltaY < 0 ? 1 : -1, 0, 0); }, { passive: false });
+  view.addEventListener("keydown", (e) => {
+    const m = { w: [1, 0, 0], s: [-1, 0, 0], a: [0, -1, 0], d: [0, 1, 0], q: [0, 0, -1], e: [0, 0, 1] }[e.key.toLowerCase()];
+    if (!m || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault(); e.stopPropagation(); move(...m);
+  });
+
+  const loaded = () => {
+    const r = st.recipe, { center, radius } = st.info;
+    const c = r?.camera;
+    cam = { eye: c?.eye || [center[0], center[1], center[2] - radius], up: c?.up || [0, -1, 0], yaw: 0, pitch: 0 };
+    if (c) { anglesOf(cam, unit3(add(c.target, c.eye, -1))); fov.value = c.fov ?? 60; near.value = (c.near ?? 0) / radius; far.value = c.far >= 1e8 ? 10 : c.far / radius; }
+    person = r?.person || null; name.value = r?.name || ""; setMode("look"); render();
+  };
+  const fill = (sel, names) => { const sig = names.join("\n"); if (sel.dataset.sig !== sig) { const v = sel.value; sel.dataset.sig = sig; sel.replaceChildren(...names.map((n) => el("option", { value: n }, n.replace(/\.set3d\.json$/, "")))); if (names.includes(v)) sel.value = v; } };
+  let timer = null, wantLoad = null, wantSave = null, ticking = false;
+  const tick = async (soon) => {
+    clearTimeout(timer);
+    if (!open || ticking) { if (open) timer = setTimeout(tick, 60); return; }
+    ticking = true;
+    try {
+      const r = await fetch(`${base}/params/set3dStatus`);
+      if (r.ok) {
+        st = JSON.parse((await r.json()).value);
+        fill(file, st.files); fill(sets, st.sets);
+        const done = st.seq;
+        if (st.error && done !== shownSeq) { show(st.error); shownSeq = done; }
+        if (wantLoad && done >= wantLoad) { wantLoad = null; if (!st.error && st.info?.file) loaded(); }
+        if (waiting && done >= waiting) { waiting = null; if (st.pick?.point && st.pick.seq <= done) picked(st.pick.point); }
+        if (wantSave && done >= wantSave) { wantSave = null; if (!st.error) say(T("e3d.saved", { n: st.saved })); }
+        if (viewSeq && done >= viewSeq) {
+          viewSeq = 0;
+          if (!st.error) {
+            const p = await fetch(`${base}/stream/set3dPreviewUrl`, { cache: "no-store" });
+            if (p.ok) { const u = URL.createObjectURL(await p.blob()); img.src = u; img.hidden = false; if (url) URL.revokeObjectURL(url); url = u; }
+          }
+          busy = false;
+          if (again) { again = false; render(); }
+        }
+        state.textContent = st.busy ? T("e3d.busy") : st.info?.file ? T("e3d.info", { p: Number(st.info.points).toLocaleString(), ms: st.info.renderMs ?? "–", h: st.info.holes ?? "–" }) : T("e3d.none");
+      }
+    } catch { /* nächster Takt */ }
+    ticking = false;
+    timer = setTimeout(tick, st?.busy || viewSeq || waiting || wantLoad || wantSave ? 80 : 1500);
+  };
+  const load = (action, more) => { busy = again = false; viewSeq = 0; cam = null; img.hidden = true; job(action, more).then((id) => { wantLoad = id; }); };
+  const save = async () => {
+    const n = name.value.trim();
+    if (!cam || !n) return name.focus();
+    if (st.sets.includes(`studio/${n}.set3d.json`) && !(await confirm(shadow, T("e3d.overwrite", { n })))) return;
+    wantSave = await job("save", { name: n, camera: camera(), person });
+  };
+  const pick = el("input", { type: "file", accept: ".ply", hidden: true, onchange: async () => {
+    const f = pick.files[0]; pick.value = "";
+    if (!f) return;
+    if (!/\.ply$/i.test(f.name)) return show(T("e3d.badType"));
+    state.textContent = T("e3d.busy");
+    const path = await upload(f);
+    if (path) load("open", { file: path });
+  } });
+  const body = el("div", { hidden: true },
+    el("div", { class: "row" }, el("span", {}, T("e3d.file")), el("div", { style: "width:280px" }, file), el("button", { onclick: () => file.value && load("open", { file: file.value }) }, T("e3d.load")), el("button", { onclick: () => pick.click() }, T("e3d.upload")), pick),
+    el("div", { class: "row" }, el("span", {}, T("e3d.sets")), el("div", { style: "width:280px" }, sets), el("button", { onclick: () => sets.value && load("load", { name: sets.value }) }, T("e3d.edit"))),
+    state,
+    el("div", { class: "row" }, el("div", { class: "seg" }, modes.map((m) => m[0])), el("button", { onclick: () => { if (cam) { const fwd = forwardOf(cam); cam.up = cam.up.map((v) => -v); anglesOf(cam, fwd); render(); } } }, T("e3d.flip")), el("label", { class: "row", style: "margin:0" }, frontOnly, T("e3d.frontOnly"))),
+    step, view, el("p", { class: "hint" }, T("e3d.move")), fovRow, speedRow, nearRow, farRow,
+    el("div", { class: "row" }, el("div", { style: "width:280px" }, name), el("button", { class: "on", onclick: save }, T("e3d.save"))),
+    el("p", { class: "hint" }, T("e3d.hint")));
+  const toggle = el("button", { onclick: () => {
+    open = !open; body.hidden = !open; toggle.textContent = T(open ? "e3d.close" : "e3d.open");
+    if (open) tick(); else { clearTimeout(timer); busy = again = false; if (st?.info?.file) send({ seq: ++seq, action: "close" }); cam = null; img.hidden = true; }
+  } }, T("e3d.open"));
+  setMode("look");
+  return { el: el("div", { class: "box e3d" }, el("h4", {}, T("e3d")), toggle, body), stop: () => clearTimeout(timer), resume: () => open && tick() };
+}
 
 class OmpVirtualStudioPanel extends HTMLElement {
   connectedCallback() {
@@ -444,9 +628,21 @@ class OmpVirtualStudioPanel extends HTMLElement {
       if (before === null && !edit && view !== s.view && !(held.get("preview.view") > Date.now())) { view = s.view; views.forEach((x) => x.classList.toggle("on", x.dataset.v === view)); }
     });
 
+    const splatUpload = async (f) => {
+      if (!store) { show(T("noStore", { d: mediaDir })); return null; }
+      const clean = f.name.normalize("NFC").replace(/[^\p{L}\p{N}._ -]/gu, "_").replace(/^\.+/, "") || "szene.ply";
+      const name = `studio/${clean}`;
+      const put = (over) => fetch(`/api/v1/files/upload?root=${encodeURIComponent(store.id)}&path=${encodeURIComponent(inStore(name))}${over ? "&overwrite=1" : ""}`, { method: "POST", body: f });
+      let r = await put(false);
+      if (r.status === 409) { if (!(await ask(shadow, T("replaceAsk", { n: clean })))) return null; r = await put(true); }
+      if (!r.ok) { show(await errText(r)); return null; }
+      return name;
+    };
+    const set3d = editor3d({ base, shadow, json, h, ask, show, say, errText, upload: splatUpload });
+
     shadow.append(h("style", {}, STYLE), banner, h("div", { class: "cols" },
       h("div", {}, mon, h("div", { class: "row" }, h("div", { class: "seg", title: T("viewHint") }, views)), meta, note, box(T("mode"), modeSeg), preBox),
-      h("div", {}, keyBox, personBox, studioBox, screenBox, camBox, cropBox)));
+      h("div", {}, keyBox, personBox, studioBox, screenBox, camBox, cropBox)), set3d.el);
 
     const param = async (n) => { const r = await fetch(`${base}/params/${n}`); return r.ok ? JSON.parse((await r.json()).value) : null; };
     const poll = async () => {
@@ -476,13 +672,14 @@ class OmpVirtualStudioPanel extends HTMLElement {
         await new Promise((r) => setTimeout(r, Math.max(30, 150 - (Date.now() - t))));
       }
     };
+    this._set3d = set3d;
     this._start = () => {
       this._run = true;
-      findStore().catch(() => {}); images().then(poll); frame();
+      findStore().catch(() => {}); images().then(poll); frame(); set3d.resume();
       this._t = [setInterval(poll, 700), setInterval(images, 10000)];
     };
     this._start();
   }
-  disconnectedCallback() { this._run = false; (this._t || []).forEach(clearInterval); }
+  disconnectedCallback() { this._set3d?.stop(); this._run = false; (this._t || []).forEach(clearInterval); }
 }
 if (!customElements.get("omp-virtual-studio-panel")) customElements.define("omp-virtual-studio-panel", OmpVirtualStudioPanel);

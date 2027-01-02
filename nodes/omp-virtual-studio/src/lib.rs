@@ -12,6 +12,7 @@ pub mod render;
 pub mod rows;
 pub mod scene;
 pub mod screen;
+pub mod set3d;
 pub mod settings;
 pub mod splat;
 pub mod tflite;

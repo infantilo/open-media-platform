@@ -2,16 +2,16 @@
 //! Braucht `ffmpeg` zum Schreiben der PNG-Bilder.
 //!
 //! `splatset SZENE.ply out=data/media/studio name=büro [size=1280x720] [eye=x,y,z] [target=x,y,z] [up=0,-1,0]
-//!  [fov=60] [split=ABSTAND] [margin=20]`
+//!  [fov=60] [person=x,y,z | split=ABSTAND] [margin=20]`
 //!
-//! Ohne `eye`/`target` steht die Kamera vor der Mitte der Szene; die Werte werden ausgegeben. `split`: alles näher als
-//! dieser Abstand zur Kamera kommt in den Vordergrund (vor die Person).
+//! Ohne `eye`/`target` steht die Kamera vor der Mitte der Szene; die Werte werden ausgegeben. `person`: Standort der
+//! Füße; was näher an der Kamera und über dem Boden ist, kommt in den Vordergrund (`split` trennt nur nach Abstand).
 
 use std::io::{BufReader, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use omp_virtual_studio::splat::{Camera, Cloud, Picture};
+use omp_virtual_studio::splat::{Camera, Cloud, Picture, Rendered, Split, view};
 
 fn png(p: &Picture, path: &Path) -> Result<(), String> {
     let mut c = Command::new("ffmpeg")
@@ -46,18 +46,30 @@ fn run() -> Result<(), String> {
         target: vec3("target", mid)?,
         up: vec3("up", [0.0, -1.0, 0.0])?,
         fov: num("fov", 60.0)?,
+        near: 0.0,
+        far: f32::MAX,
+    };
+    let split = match opt("person") {
+        Some(_) => {
+            let p = vec3("person", mid)?;
+            let (basis, _) = view(&cam, 2)?;
+            let rel: [f32; 3] = std::array::from_fn(|i| p[i] - cam.eye[i]);
+            let depth: f32 = (0..3).map(|i| basis[2][i] * rel[i]).sum();
+            Split { depth, floor: Some((p, 0.03 * depth)) }
+        }
+        None => Split { depth: num("split", 0.0)?, floor: None },
     };
     println!("{} Punkte, Mitte {mid:?}, Halbmesser {radius:.2}; Kamera {:?} → {:?}", cloud.splats.len(), cam.eye, cam.target);
     let margin = num("margin", 20.0)?.clamp(0.0, 50.0);
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get() / 2).max(1);
     let t = std::time::Instant::now();
-    let (back, holes, front) = cloud.render(&cam, w, h, margin / 100.0, num("split", 0.0)?, threads)?;
+    let Rendered { back, holes, front, .. } = cloud.render(&cam, w, h, margin / 100.0, split, threads)?;
     println!("gerechnet in {:.2} s; ohne Bild: {:.1} %", t.elapsed().as_secs_f32(), holes * 100.0);
 
     std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
     // Der Node nennt Bilder relativ zum Medienordner; im Unterordner „studio“ heißen sie dort „studio/…“.
     let prefix = if out.file_name().is_some_and(|n| n == "studio") { "studio/" } else { "" };
-    let mut info = serde_json::json!({"scene.margin": margin, "background.image": format!("{prefix}{name}-hintergrund.png"), "front.image": ""});
+    let mut info = serde_json::json!({"scene.margin": margin, "front.depth": 0, "background.image": format!("{prefix}{name}-hintergrund.png"), "front.image": ""});
     png(&back, &out.join(format!("{name}-hintergrund.png")))?;
     if let Some(front) = front {
         png(&front, &out.join(format!("{name}-vordergrund.png")))?;

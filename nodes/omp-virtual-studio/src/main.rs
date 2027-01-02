@@ -5,7 +5,7 @@ mod pipeline;
 mod uibundle;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use omp_mediaio::preview::Broadcaster;
 use omp_mediaio::rawcopy::AvDelay;
@@ -20,6 +20,7 @@ use omp_node_sdk::{
     ReceiverSpec, SenderSpec, SetError,
 };
 use omp_virtual_studio::engine::{self, Shared};
+use omp_virtual_studio::set3d::Editor;
 use omp_virtual_studio::screen::SCREENS;
 use omp_virtual_studio::settings::{Kind as ValueKind, TABLE};
 use serde_json::{Value, json};
@@ -108,6 +109,9 @@ impl ReceiverControl for StudioControl {
 struct StudioStore {
     domain: String,
     preview_url: String,
+    editor: Editor,
+    /// Erst nach dem Start bekannt: der Launcher lässt den Port frei wählen.
+    set3d_preview_url: Arc<OnceLock<String>>,
     shared: Arc<Shared>,
     delay: Arc<AvDelay>,
     frame_ms: f64,
@@ -126,6 +130,8 @@ struct StudioStore {
 const READ_ONLY: &[(&str, ParamType)] = &[
     ("mxlDomain", ParamType::String),
     ("previewUrl", ParamType::String),
+    ("set3dStatus", ParamType::String),
+    ("set3dPreviewUrl", ParamType::String),
     ("connectedVideoFlowId", ParamType::String),
     ("connectedAudioFlowId", ParamType::String),
     ("targetVideoFlowId", ParamType::String),
@@ -157,6 +163,7 @@ const METHODS: &[(&str, &[(&str, ParamType)])] = &[
     ("recallPreset", &[("name", ParamType::String)]),
     ("deletePreset", &[("name", ParamType::String)]),
     ("setOutputDelay", &[("frames", ParamType::Number)]),
+    ("set3d", &[("request", ParamType::String)]),
 ];
 
 impl ParamStore for StudioStore {
@@ -202,6 +209,8 @@ impl ParamStore for StudioStore {
         Some(match name {
             "mxlDomain" => json!(self.domain),
             "previewUrl" => json!(self.preview_url),
+            "set3dStatus" => json!(self.editor.status().to_string()),
+            "set3dPreviewUrl" => json!(self.set3d_preview_url.get().map_or("", String::as_str)),
             "preview.view" => json!(self.shared.view()),
             "connectedVideoFlowId" => json!(*self.video_connected.lock().expect("lock poisoned")),
             "connectedAudioFlowId" => json!(*self.audio_connected.lock().expect("lock poisoned")),
@@ -248,6 +257,7 @@ impl ParamStore for StudioStore {
             "pickColor" => s.pick(need("x")?, need("y")?).map_err(msg),
             "autoColor" => s.auto_color().map_err(msg),
             "capturePlate" => s.capture_plate().map_err(msg),
+            "set3d" => self.editor.request(text("request")?).map_err(msg),
             "clearPlate" => {
                 s.clear_plate();
                 Ok(())
@@ -269,6 +279,10 @@ impl ParamStore for StudioStore {
     fn extra_route(&self, method: &str, path: &str, body: &[u8]) -> Option<RawResponse> {
         if let Some(r) = uibundle::route(method, path) {
             return Some(r);
+        }
+        if method == "GET" && path.split('?').next() == Some("/set3d/preview") {
+            let jpeg = self.editor.preview();
+            return Some(RawResponse { status: if jpeg.is_empty() { 404 } else { 200 }, content_type: "image/jpeg", body: jpeg.to_vec() });
         }
         if path == "/state" {
             let json = |status, v: Value| RawResponse { status, content_type: "application/json", body: v.to_string().into_bytes() };
@@ -439,9 +453,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let screen_connected: [Arc<Mutex<String>>; SCREENS] = Default::default();
     let screen_conns = std::array::from_fn(|i| make(&screen_receiver_ids[i], Kind::Screen(i), &screen_connected[i]));
     let media_ready = pipeline_handle.clone();
+    let set3d_preview_url: Arc<OnceLock<String>> = Default::default();
+    let set3d_host = host.clone();
     let store: Arc<dyn ParamStore> = Arc::new(StudioStore {
         domain,
         preview_url,
+        editor: Editor::start(shared.clone()),
+        set3d_preview_url: set3d_preview_url.clone(),
         shared: shared.clone(),
         delay,
         frame_ms,
@@ -531,6 +549,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     )
     .await?;
 
+    _ = set3d_preview_url.set(format!("http://{set3d_host}:{}/set3d/preview", handle.port));
     handle.register_worker("pipeline", pipeline_heartbeat);
     let visca_port: u16 = env_or("OMP_STUDIO_VISCA_PORT", "").parse().unwrap_or(52381);
     match omp_virtual_studio::ptz_in::spawn(shared.clone(), &ptz_host, visca_port) {

@@ -35,6 +35,26 @@ pub struct Camera {
     pub up: [f32; 3],
     /// Waagrechter Öffnungswinkel in Grad, bezogen auf das Bild ohne Rand.
     pub fov: f32,
+    /// Nur Punkte in diesem Abstandsbereich entlang der Blickrichtung (Zuschnitt gegen Ausreißer der Aufnahme).
+    pub near: f32,
+    pub far: f32,
+}
+
+/// Was in den Vordergrund (vor die Person) gehört: näher als `depth` und, falls der Boden bekannt ist, mindestens
+/// `min_height` über dem Punkt `floor` (entlang `up`). Der Boden selbst verdeckt so nie die Beine.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Split {
+    pub depth: f32,
+    pub floor: Option<([f32; 3], f32)>,
+}
+
+pub struct Rendered {
+    pub back: Picture,
+    /// Anteil der kaum bedeckten Pixel im Gesamtbild.
+    pub holes: f32,
+    pub front: Option<Picture>,
+    /// Je Pixel der Abstand der sichtbaren Fläche entlang der Blickrichtung, 0 = nichts.
+    pub depth: Vec<f32>,
 }
 
 /// RGBA8 ohne Vormultiplikation, `w`×`h` einschließlich Rand.
@@ -132,42 +152,59 @@ impl Cloud {
         (mid, *d.select_nth_unstable_by(i, f32::total_cmp).1)
     }
 
-    /// Rechnet Hintergrund und Vordergrund (Punkte näher als `split` entlang der Blickrichtung). Der Hintergrund ist
-    /// deckend (Lücken schwarz), der zweite Wert nennt den Anteil der kaum bedeckten Pixel. Der Vordergrund ist `None`,
-    /// wenn kein Punkt davor liegt.
-    pub fn render(&self, cam: &Camera, width: usize, height: usize, margin: f32, split: f32, threads: usize) -> Result<(Picture, f32, Option<Picture>), String> {
+    /// Rechnet Hintergrund und Vordergrund ([`Split`]). Der Hintergrund ist deckend (Lücken schwarz), der Vordergrund
+    /// `None`, wenn kein Punkt davor liegt.
+    pub fn render(&self, cam: &Camera, width: usize, height: usize, margin: f32, split: Split, threads: usize) -> Result<Rendered, String> {
         let (w, h) = (even(width as f32 * (1.0 + margin)), even(height as f32 * (1.0 + margin)));
         if width == 0 || height == 0 || w > 8192 || h > 8192 {
             return Err("unzulässige Bildgröße".into());
         }
-        if !(1.0..=150.0).contains(&cam.fov) {
-            return Err("Öffnungswinkel muss zwischen 1° und 150° liegen".into());
-        }
-        let forward = unit(sub(cam.target, cam.eye)).ok_or("Kamera und Ziel fallen zusammen")?;
-        let right = unit(cross(forward, cam.up)).ok_or("„oben“ zeigt in Blickrichtung")?;
-        let basis = [right, cross(forward, right), forward];
-        let focal = width as f32 * 0.5 / (cam.fov.to_radians() * 0.5).tan();
-        let mut seen: Vec<Flat> = self.splats.iter().filter_map(|s| project(s, cam.eye, &basis, focal, w, h)).collect();
+        let (basis, focal) = view(cam, width)?;
+        let up = unit(cam.up).ok_or("„oben“ fehlt")?;
+        let mut seen: Vec<Flat> = self
+            .splats
+            .iter()
+            .filter_map(|s| {
+                let mut f = project(s, cam.eye, &basis, focal, w, h)?;
+                f.front = f.depth < split.depth && split.floor.is_none_or(|(p, min)| dot(sub(s.pos, p), up) > min);
+                (f.depth >= cam.near && f.depth <= cam.far).then_some(f)
+            })
+            .collect();
         seen.sort_unstable_by(|a, b| a.depth.total_cmp(&b.depth));
-        let cut = seen.partition_point(|f| f.depth < split);
-        let (back, cover) = rasterize(&seen[cut..], w, h, threads);
+        let (front, back): (Vec<Flat>, Vec<Flat>) = seen.into_iter().partition(|f| f.front);
+        let behind = rasterize(&back, w, h, threads);
+        let before = (!front.is_empty()).then(|| rasterize(&front, w, h, threads));
         let mut holes = 0usize;
         let mut rgba = Vec::with_capacity(w * h * 4);
-        for (c, a) in back.iter().zip(&cover) {
-            holes += (*a < 0.5) as usize;
+        let mut depth = behind.depth;
+        for (i, (c, a)) in behind.color.iter().zip(&behind.cover).enumerate() {
+            let fa = before.as_ref().map_or(0.0, |f| f.cover[i]);
+            holes += (a + fa < 0.5) as usize;
             rgba.extend_from_slice(&[byte(c[0]), byte(c[1]), byte(c[2]), 255]);
         }
-        let front = (cut > 0).then(|| {
-            let (color, cover) = rasterize(&seen[..cut], w, h, threads);
+        let front = before.map(|f| {
             let mut rgba = Vec::with_capacity(w * h * 4);
-            for (c, a) in color.iter().zip(&cover) {
+            for (i, (c, a)) in f.color.iter().zip(&f.cover).enumerate() {
                 let n = if *a > 1e-4 { 1.0 / a } else { 0.0 };
                 rgba.extend_from_slice(&[byte(c[0] * n), byte(c[1] * n), byte(c[2] * n), byte(*a)]);
+                if f.depth[i] > 0.0 {
+                    depth[i] = f.depth[i];
+                }
             }
             Picture { w, h, rgba }
         });
-        Ok((Picture { w, h, rgba }, holes as f32 / (w * h) as f32, front))
+        Ok(Rendered { back: Picture { w, h, rgba }, holes: holes as f32 / (w * h) as f32, front, depth })
     }
+}
+
+/// Achsen der Kamera (rechts, unten, vorn) und Brennweite in Pixeln für die Bildbreite ohne Rand.
+pub fn view(cam: &Camera, width: usize) -> Result<([[f32; 3]; 3], f32), String> {
+    if !(1.0..=150.0).contains(&cam.fov) {
+        return Err("Öffnungswinkel muss zwischen 1° und 150° liegen".into());
+    }
+    let forward = unit(sub(cam.target, cam.eye)).ok_or("Kamera und Ziel fallen zusammen")?;
+    let right = unit(cross(forward, cam.up)).ok_or("„oben“ zeigt in Blickrichtung")?;
+    Ok(([right, cross(forward, right), forward], width as f32 * 0.5 / (cam.fov.to_radians() * 0.5).tan()))
 }
 
 /// Ein auf das Bild abgebildeter Splat.
@@ -182,6 +219,7 @@ struct Flat {
     ry: f32,
     opacity: f32,
     color: [f32; 3],
+    front: bool,
 }
 
 fn project(s: &Splat, eye: [f32; 3], basis: &[[f32; 3]; 3], focal: f32, w: usize, h: usize) -> Option<Flat> {
@@ -212,6 +250,7 @@ fn project(s: &Splat, eye: [f32; 3], basis: &[[f32; 3]; 3], focal: f32, w: usize
         ry,
         opacity: s.opacity,
         color: color(s, unit(rel).unwrap_or(basis[2])),
+        front: false,
     })
 }
 
@@ -238,8 +277,15 @@ fn color(s: &Splat, d: [f32; 3]) -> [f32; 3] {
     std::array::from_fn(|c| (0.5 + 0.282_094_8 * s.dc[c] + s.sh.iter().zip(&basis).map(|(k, b)| k[c] * b).sum::<f32>()).clamp(0.0, 1.0))
 }
 
-/// Von vorn nach hinten gemischt; Ergebnis je Pixel: vormultiplizierte Farbe und Deckung.
-fn rasterize(splats: &[Flat], w: usize, h: usize, threads: usize) -> (Vec<[f32; 3]>, Vec<f32>) {
+/// Je Pixel: vormultiplizierte Farbe, Deckung und Abstand, bei dem die Deckung die Hälfte erreicht.
+struct Raster {
+    color: Vec<[f32; 3]>,
+    cover: Vec<f32>,
+    depth: Vec<f32>,
+}
+
+/// Von vorn nach hinten gemischt.
+fn rasterize(splats: &[Flat], w: usize, h: usize, threads: usize) -> Raster {
     let (tw, th) = (w.div_ceil(TILE), h.div_ceil(TILE));
     let mut bins = vec![Vec::new(); tw * th];
     for (i, f) in splats.iter().enumerate() {
@@ -252,7 +298,7 @@ fn rasterize(splats: &[Flat], w: usize, h: usize, threads: usize) -> (Vec<[f32; 
         }
     }
     let next = AtomicUsize::new(0);
-    let tiles: Vec<(usize, Vec<[f32; 4]>)> = std::thread::scope(|s| {
+    let tiles: Vec<(usize, Vec<[f32; 5]>)> = std::thread::scope(|s| {
         let workers: Vec<_> = (0..threads.max(1))
             .map(|_| {
                 s.spawn(|| {
@@ -267,22 +313,23 @@ fn rasterize(splats: &[Flat], w: usize, h: usize, threads: usize) -> (Vec<[f32; 
             .collect();
         workers.into_iter().flat_map(|t| t.join().expect("Rechen-Thread")).collect()
     });
-    let (mut color, mut cover) = (vec![[0.0; 3]; w * h], vec![0.0; w * h]);
+    let mut out = Raster { color: vec![[0.0; 3]; w * h], cover: vec![0.0; w * h], depth: vec![0.0; w * h] };
     for (i, t) in tiles {
         let (ox, oy) = (i % tw * TILE, i / tw * TILE);
         for y in oy..(oy + TILE).min(h) {
             for x in ox..(ox + TILE).min(w) {
-                let [r, g, b, a] = t[(y - oy) * TILE + x - ox];
-                color[y * w + x] = [r, g, b];
-                cover[y * w + x] = a;
+                let [r, g, b, a, z] = t[(y - oy) * TILE + x - ox];
+                out.color[y * w + x] = [r, g, b];
+                out.cover[y * w + x] = a;
+                out.depth[y * w + x] = z;
             }
         }
     }
-    (color, cover)
+    out
 }
 
-fn tile(splats: &[Flat], list: &[u32], ox: usize, oy: usize, w: usize, h: usize) -> Vec<[f32; 4]> {
-    let mut out = vec![[0.0f32; 4]; TILE * TILE];
+fn tile(splats: &[Flat], list: &[u32], ox: usize, oy: usize, w: usize, h: usize) -> Vec<[f32; 5]> {
+    let mut out = vec![[0.0f32; 5]; TILE * TILE];
     for &i in list {
         let f = &splats[i as usize];
         let x0 = ((f.x - f.rx).max(0.0) as usize).max(ox);
@@ -304,6 +351,9 @@ fn tile(splats: &[Flat], list: &[u32], ox: usize, oy: usize, w: usize, h: usize)
                 let a = f.opacity * (-0.5 * q).exp() * (1.0 - p[3]);
                 for c in 0..3 {
                     p[c] += a * f.color[c];
+                }
+                if p[3] < 0.5 && p[3] + a >= 0.5 {
+                    p[4] = f.depth;
                 }
                 p[3] += a;
             }
@@ -371,15 +421,20 @@ mod tests {
         out
     }
 
-    const CAM: Camera = Camera { eye: [0.0; 3], target: [0.0, 0.0, 1.0], up: [0.0, -1.0, 0.0], fov: 90.0 };
+    const CAM: Camera = Camera { eye: [0.0; 3], target: [0.0, 0.0, 1.0], up: [0.0, -1.0, 0.0], fov: 90.0, near: NEAR, far: 1e9 };
+
+    fn at(depth: f32) -> Split {
+        Split { depth, floor: None }
+    }
 
     #[test]
     fn places_and_splits_by_depth() {
         // Links hinten rot, rechts vorn grün, unten (y nach unten positiv) blau.
         let data = ply(&[([-1.0, 0.0, 4.0], 0.2, [1.0, 0.0, 0.0]), ([0.5, 0.0, 2.0], 0.1, [0.0, 1.0, 0.0]), ([0.0, 1.0, 4.0], 0.2, [0.0, 0.0, 1.0])]);
         let cloud = Cloud::read_ply(data.as_slice()).unwrap();
-        let (back, holes, front) = cloud.render(&CAM, 160, 90, 0.2, 3.0, 2).unwrap();
+        let Rendered { back, holes, front, depth } = cloud.render(&CAM, 160, 90, 0.2, at(3.0), 2).unwrap();
         let front = front.unwrap();
+        assert!((depth[54 * 192 + 116] - 2.0).abs() < 1e-3 && (depth[54 * 192 + 76] - 4.0).abs() < 1e-3);
         assert_eq!((back.w, back.h), (192, 108));
         let px = |p: &Picture, x: usize, y: usize| p.rgba[(y * p.w + x) * 4..][..4].to_vec();
         // Brennweite 80: x = 96 + 80·X/Z, y = 54 + 80·Y/Z.
@@ -389,13 +444,20 @@ mod tests {
         assert_eq!(px(&front, 76, 54)[3], 0);
         assert_eq!(px(&back, 116, 54)[..3], [0, 0, 0]);
         assert!(holes > 0.5);
-        assert!(cloud.render(&CAM, 160, 90, 0.2, 0.0, 1).unwrap().2.is_none());
+        assert!(cloud.render(&CAM, 160, 90, 0.2, at(0.0), 1).unwrap().front.is_none());
+        // Boden bei y = 0,1 (unten positiv): der grüne Splat auf Höhe 0 liegt 0,1 darüber, unter 0,2 zählt er zum Boden.
+        let floor = |min| Split { depth: 3.0, floor: Some(([0.0, 0.1, 0.0], min)) };
+        assert!(cloud.render(&CAM, 160, 90, 0.2, floor(0.05), 1).unwrap().front.is_some());
+        assert!(cloud.render(&CAM, 160, 90, 0.2, floor(0.2), 1).unwrap().front.is_none());
+        // Zuschnitt: nur bis Abstand 3 bleibt der hintere rote Splat weg.
+        let near_only = cloud.render(&Camera { far: 3.0, ..CAM }, 160, 90, 0.2, at(0.0), 1).unwrap();
+        assert_eq!(px(&near_only.back, 76, 54)[0], 0);
     }
 
     #[test]
     fn nearer_splat_covers_farther() {
         let data = ply(&[([0.0, 0.0, 5.0], 0.5, [1.0, 0.0, 0.0]), ([0.0, 0.0, 3.0], 0.5, [0.0, 1.0, 0.0])]);
-        let (back, _, _) = Cloud::read_ply(data.as_slice()).unwrap().render(&CAM, 64, 64, 0.0, 0.0, 1).unwrap();
+        let back = Cloud::read_ply(data.as_slice()).unwrap().render(&CAM, 64, 64, 0.0, at(0.0), 1).unwrap().back;
         let mid = &back.rgba[(32 * 64 + 32) * 4..][..3];
         assert!(mid[1] > 240 && mid[0] < 20, "{mid:?}");
     }

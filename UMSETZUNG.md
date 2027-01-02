@@ -9041,3 +9041,10 @@ Bis 198.5 entsteht die Splat-Datei mit einem fremden Aufnahmeprogramm.
 
 **Stand 198.1 (02.01.2027):** `splat.rs`, Werkzeug `splatset`, 3 Tests; ein künstlicher Raum (168 000 Splats, 1536×864)
 wird auf vier Threads in 0,6 s gerechnet. Nicht geprüft: echte Aufnahme (Dichte, Dateigröße, Ausrichtung), `.spz`.
+
+**Stand 198.2 (02.01.2027):** Editor (`set3d.rs`, Abschnitt in `ui/bundle.js`); Monitorflächen über die vorhandene „Freie
+Fläche“. Der Hintergrund enthält nur, was nicht vor der Person liegt; Boden zählt nie zum Vordergrund (Korrektur zu 198.1),
+`front.depth` wird 0. Im Browser geprüft mit einer echten Aufnahme (1 130 125 Splats, Vorschau 0,4–0,6 s): Boden per drei
+Klicks (Senkrechte weicht kaum von den Aufnahmepositionen ab), Person, Speichern, Wiederöffnen. Nicht geprüft: Hochladen
+über den Knopf, Tastatur- und Maussteuerung mit echter Hand, Last neben laufendem Programm, Dateien über 1,2 Mio. Splats.
+Fremde Testaufnahmen (nur Forschungslizenz) liegen ausschließlich unter `data/`, nie im Repo.
