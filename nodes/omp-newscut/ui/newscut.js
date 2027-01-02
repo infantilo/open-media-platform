@@ -1948,6 +1948,23 @@ function nextFreeId(base, taken) {
   }
   return `${b.slice(0, 50)}-${Date.now() % 1e5}`;
 }
+function sameFiles(a, b) {
+  const ka = Object.keys(a);
+  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
+}
+function assetDataUrl(files, name) {
+  const c = files[name] ?? "";
+  const ext = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+  if (c.startsWith("base64:")) {
+    const mime = [
+      "woff",
+      "woff2",
+      "ttf"
+    ].includes(ext) ? `font/${ext}` : `image/${ext === "jpg" ? "jpeg" : ext === "svg" ? "svg+xml" : ext}`;
+    return `data:${mime};base64,${c.slice(7)}`;
+  }
+  return ext === "svg" ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(c)}` : "";
+}
 function manifestFileName(files) {
   return Object.keys(files).find((n) => n.endsWith(".ograf.json")) ?? null;
 }
@@ -2230,6 +2247,14 @@ function renamePackage(files, from, to) {
     main: newMain
   });
   return out;
+}
+function swatchColor(value, params) {
+  const bound = /^\{\{\s*(\w+)\s*\}\}$/.exec((value ?? "").trim());
+  const v = (bound ? params.find((p) => p.key === bound[1])?.def : value)?.trim() ?? "";
+  if (/^#[0-9a-fA-F]{3}$/.test(v)) return "#" + [
+    ...v.slice(1)
+  ].map((c) => c + c).join("").toLowerCase();
+  return /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(v) ? v.slice(0, 7).toLowerCase() : "#000000";
 }
 
 // ui/modules/ograf-editor/scene.ts
@@ -3128,6 +3153,11 @@ var History = class {
 // ui/modules/ograf-editor/messages.ts
 var messages2 = {
   de: {
+    pvTitle: "Vorschau mit diesen Werten (noch nicht auf Sendung)",
+    pvThumb: "Vorschaubild der Vorlage (ohne die eingegebenen Werte)",
+    pvNone: "Keine Vorschau: diese Vorlage bringt ein eigenes Programm mit und l\xE4uft nur im Grafik-Node.",
+    noManifest: "Manifest (*.ograf.json) fehlt oder ist kein JSON",
+    saveHint: "Speichern (Strg+S)",
     title: "Vorlagen-Bibliothek",
     back: "\u2039 Zur Sendung",
     openLib: "Vorlagen bearbeiten",
@@ -3304,6 +3334,11 @@ var messages2 = {
     generated: "Erzeugt aus der Leinwand \u2014 nicht von Hand bearbeiten."
   },
   en: {
+    pvTitle: "Preview with these values (not on air yet)",
+    pvThumb: "Thumbnail of the template (without the values entered)",
+    pvNone: "No preview: this template brings its own program and only runs in the graphics node.",
+    noManifest: "Manifest (*.ograf.json) is missing or not valid JSON",
+    saveHint: "Save (Ctrl+S)",
     title: "Template library",
     back: "\u2039 Back to on-air",
     openLib: "Edit templates",
@@ -3516,7 +3551,8 @@ button.s { cursor: pointer; font: inherit; padding: 3px 8px; border-radius: 0; b
 button.s:disabled { opacity: .4; cursor: default; }
 button.s.on { background: var(--omp-info, #4285f4); border-color: var(--omp-info, #4285f4); color: #fff; }
 input, select, textarea { font: inherit; padding: 2px 5px; border-radius: 0; background: var(--omp-bg-2, #1c1f22); color: var(--omp-text, #e8eaed); border: 1px solid var(--omp-border, #2e3338); min-width: 0; width: 100%; box-sizing: border-box; }
-input[type=color] { padding: 0 2px; height: 22px; width: 40px; flex: none; }
+input[type=color] { padding: 2px; height: 22px; width: 40px; flex: none; }
+input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
 textarea { min-height: 54px; resize: vertical; }
 `;
 var KIND_LABEL = {
@@ -3569,6 +3605,7 @@ var CanvasEditor = class {
     this.#redraw();
   }
   destroy() {
+    cancelAnimationFrame(this.#moveRaf);
     this.#ro.disconnect();
     this.#handle?.destroy();
   }
@@ -3999,7 +4036,7 @@ var CanvasEditor = class {
     };
     const patch = (p, live = false) => {
       if (live) this.#live(updateElement(this.scene, e.id, p));
-      else this.#commit(updateElement(this.scene, e.id, p), false);
+      else this.#commit(updateElement(this.scene, e.id, p));
     };
     const text = (v, on) => {
       const i = document.createElement("input");
@@ -4033,7 +4070,7 @@ var CanvasEditor = class {
     const color = (v, on) => {
       const c = document.createElement("input");
       c.type = "color";
-      c.value = /^#[0-9a-fA-F]{6}$/.test(v ?? "") ? v : "#000000";
+      c.value = swatchColor(v, this.#host.params());
       c.addEventListener("change", () => on(c.value));
       const t3 = text(v ?? "", on);
       t3.placeholder = "#rrggbb / {{farbe}}";
@@ -4323,12 +4360,11 @@ var CanvasEditor = class {
     this.#vp.insertBefore(this.#handle.stage, this.#ov);
     this.#drawOverlay();
   }
-  #commit(s, full = true) {
+  #commit(s) {
     if (s === this.scene) return;
     this.#hist.push(s);
     this.#host.onChange(s);
-    if (full) this.#redraw();
-    else this.#redraw();
+    this.#redraw();
   }
   #add(kind) {
     const e = newElement(kind, this.scene);
@@ -4361,6 +4397,7 @@ var CanvasEditor = class {
     if (!this.#hist.canRedo) return;
     this.#hist.redo();
     this.#host.onChange(this.scene);
+    this.#pick(this.#selIds);
     this.#redraw();
   }
   async #togglePreview() {
@@ -4570,7 +4607,22 @@ var CanvasEditor = class {
     this.#drawProps();
     this.#drawTools();
   }
+  /** Zeigerbewegungen kommen öfter als Bilder: nur die letzte je Bild anwenden (jede zeichnet die ganze Szene neu). */
+  #moveEv = null;
+  #moveRaf = 0;
   #move(ev) {
+    if (!this.#drag) return;
+    this.#moveEv = ev;
+    this.#moveRaf ||= requestAnimationFrame(() => this.#flushMove());
+  }
+  #flushMove() {
+    cancelAnimationFrame(this.#moveRaf);
+    this.#moveRaf = 0;
+    const ev = this.#moveEv;
+    this.#moveEv = null;
+    if (ev) this.#applyMove(ev);
+  }
+  #applyMove(ev) {
     const d = this.#drag;
     if (!d) return;
     const dx = (ev.clientX - d.sx) / this.#scale;
@@ -4630,6 +4682,7 @@ var CanvasEditor = class {
     this.#redrawStage();
   }
   #up(_ev) {
+    this.#flushMove();
     const d = this.#drag;
     this.#drag = null;
     this.#guides = [];
@@ -4659,6 +4712,11 @@ var CanvasEditor = class {
   }
   #key(ev) {
     const mod = ev.ctrlKey || ev.metaKey;
+    if (this.#preview) {
+      if (ev.key === "Escape") void this.#togglePreview();
+      return;
+    }
+    if (this.#drag) return;
     if (mod && ev.key.toLowerCase() === "z") {
       ev.preventDefault();
       if (ev.shiftKey) this.#redo();
@@ -5004,6 +5062,120 @@ var OmpOgrafLayout = class extends HTMLElement {
 };
 if (!customElements.get("omp-ograf-layout")) customElements.define("omp-ograf-layout", OmpOgrafLayout);
 
+// ui/modules/ograf-editor/preview.ts
+var L3 = (document.documentElement.lang || "de").startsWith("en") ? "en" : "de";
+var tr3 = (k) => messages2[L3][k] ?? messages2.de[k] ?? k;
+var STYLE3 = `
+:host { display: block; }
+.cap { font-size: 11px; color: var(--omp-text-dim, #9aa0a6); margin-bottom: 3px; }
+.vp { position: relative; width: 100%; max-width: 640px; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--omp-border, #2e3338); box-sizing: border-box;
+  background: repeating-conic-gradient(#2a2d31 0% 25%, #222529 0% 50%) 0 0 / 24px 24px; }
+.vp img.thumb { width: 100%; height: 100%; object-fit: contain; }
+.note { font-size: 11px; color: var(--omp-text-dim, #9aa0a6); }
+`;
+var OmpOgrafPreview = class extends HTMLElement {
+  #root = this.attachShadow({
+    mode: "open"
+  });
+  #cap = document.createElement("div");
+  #vp = document.createElement("div");
+  #id = "";
+  #data = {};
+  #scene = null;
+  #handle = null;
+  #ro = new ResizeObserver(() => this.#fit());
+  constructor() {
+    super();
+    const style = document.createElement("style");
+    style.textContent = STYLE3;
+    this.#cap.className = "cap";
+    this.#vp.className = "vp";
+    this.#vp.hidden = true;
+    this.#root.append(style, this.#cap, this.#vp);
+  }
+  connectedCallback() {
+    this.#ro.observe(this.#vp);
+  }
+  disconnectedCallback() {
+    this.#ro.disconnect();
+  }
+  show(id, data) {
+    this.#data = data;
+    if (id === this.#id) return this.update(data);
+    this.#id = id;
+    void this.#load();
+  }
+  update(data) {
+    this.#data = data;
+    this.#handle?.update(data);
+  }
+  reload() {
+    void this.#load();
+  }
+  async #load() {
+    const id = this.#id;
+    let files = null;
+    if (id) {
+      try {
+        let tok = null;
+        try {
+          tok = localStorage.getItem("omp-auth-token");
+        } catch {
+        }
+        const r = await fetch(`/api/v1/nodes/${this.getAttribute("node-id") ?? ""}/params/library.${id}`, {
+          headers: tok ? {
+            Authorization: `Bearer ${tok}`
+          } : {}
+        });
+        if (r.ok) files = (await r.json()).value?.files ?? null;
+      } catch {
+      }
+    }
+    if (id !== this.#id) return;
+    this.#handle?.destroy();
+    this.#handle = null;
+    this.#vp.replaceChildren();
+    this.#scene = files?.["scene.json"] ? parseScene(files["scene.json"]) : null;
+    const scene = this.#scene;
+    if (scene && files) {
+      const f = files;
+      this.#vp.style.aspectRatio = `${scene.width} / ${scene.height}`;
+      this.#vp.hidden = false;
+      this.#cap.textContent = tr3("pvTitle");
+      this.#handle = renderScene(this.#vp, scene, this.#data, {
+        editor: true,
+        step: 0,
+        scale: () => this.#scale(),
+        resolveAsset: (n) => assetDataUrl(f, n)
+      });
+      return;
+    }
+    const thumb = files ? thumbnailOf(files) : "";
+    this.#vp.hidden = !thumb;
+    this.#cap.textContent = !files ? "" : thumb ? tr3("pvThumb") : tr3("pvNone");
+    if (thumb) {
+      const img = document.createElement("img");
+      img.className = "thumb";
+      img.alt = "";
+      img.src = thumb;
+      this.#vp.style.aspectRatio = "16 / 9";
+      this.#vp.append(img);
+    }
+  }
+  #scale() {
+    return (this.#vp.clientWidth || 320) / (this.#scene?.width || 1920);
+  }
+  #fit() {
+    if (this.#handle) this.#handle.stage.style.transform = `scale(${this.#scale()})`;
+  }
+};
+function thumbnailOf(files) {
+  const list = parseManifest(files)?.thumbnails;
+  const file = Array.isArray(list) ? list.find((t3) => t3?.file && files[t3.file])?.file : void 0;
+  return file ? assetDataUrl(files, file) : "";
+}
+if (!customElements.get("omp-ograf-preview")) customElements.define("omp-ograf-preview", OmpOgrafPreview);
+
 // ui/modules/ograf-editor/zip.ts
 var TEXT_EXT = [
   "js",
@@ -5239,9 +5411,9 @@ async function readZipPackages(data) {
 }
 
 // ui/modules/ograf-editor/library.ts
-var L3 = (document.documentElement.lang || "de").startsWith("en") ? "en" : "de";
-var D = messages2[L3];
-var tr3 = (k, p) => {
+var L4 = (document.documentElement.lang || "de").startsWith("en") ? "en" : "de";
+var D = messages2[L4];
+var tr4 = (k, p) => {
   let s = D[k] ?? messages2.de[k] ?? k;
   for (const [a, b] of Object.entries(p ?? {})) s = s.split(`{${a}}`).join(b);
   return s;
@@ -5295,7 +5467,7 @@ var KIND_LABEL2 = {
   choice: "kChoice",
   raw: "kRaw"
 };
-var STYLE3 = `
+var STYLE4 = `
 :host { display: block; font-family: var(--omp-font, system-ui, sans-serif); color: var(--omp-text, #e8eaed); font-size: var(--omp-font-size-sm, 12px); }
 * { box-sizing: border-box; }
 .wrap { display: grid; grid-template-columns: 220px 1fr; gap: 10px; min-height: 420px; }
@@ -5343,7 +5515,8 @@ var OmpOgrafLibrary = class extends HTMLElement {
   #list = [];
   #selected = "";
   #files = {};
-  #orig = "";
+  /** Zuletzt geladener bzw. gespeicherter Stand (zum Vergleichen und Verwerfen). */
+  #orig = {};
   #origId = "";
   #serverErrors = [];
   #serverWarnings = [];
@@ -5360,7 +5533,20 @@ var OmpOgrafLibrary = class extends HTMLElement {
       mode: "open"
     });
     void this.#loadList().then(() => this.#render());
+    this.addEventListener("keydown", this.#onKey);
   }
+  disconnectedCallback() {
+    this.removeEventListener("keydown", this.#onKey);
+  }
+  /** Strg+S speichert (statt des Speichern-Dialogs des Browsers). */
+  #onKey = (ev) => {
+    if (!(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== "s") return;
+    ev.preventDefault();
+    let a = this.#root.activeElement;
+    while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
+    a?.blur();
+    if (this.#dirty()) void this.#save();
+  };
   // ── Zugriff auf den Node ──
   async #param(name) {
     const r = await fetch(`/api/v1/nodes/${this.#nodeId}/params/${name}`, {
@@ -5391,11 +5577,11 @@ var OmpOgrafLibrary = class extends HTMLElement {
       this.#list = await this.#param("library");
     } catch {
       this.#list = [];
-      this.#say(tr3("loadFailed"), true);
+      this.#say(tr4("loadFailed"), true);
     }
   }
   async #open(id) {
-    if (this.#dirty() && !await confirmDialog2(tr3("leaveDirty"))) return;
+    if (this.#dirty() && !await confirmDialog2(tr4("leaveDirty"))) return;
     try {
       const pkg = await this.#param(`library.${id}`);
       this.#selected = id;
@@ -5408,17 +5594,17 @@ var OmpOgrafLibrary = class extends HTMLElement {
       this.#canvas?.destroy();
       this.#canvas = null;
       this.#tab = isDesigner(this.#files) ? "canvas" : this.#tab === "canvas" ? "general" : this.#tab;
-      this.#orig = JSON.stringify(this.#files);
+      this.#orig = this.#files;
       this.#syncFields();
       this.#sourceFile = Object.keys(this.#files).find((n) => !n.endsWith(".ograf.json")) ?? "";
       this.#say("", false);
     } catch {
-      this.#say(tr3("loadFailed"), true);
+      this.#say(tr4("loadFailed"), true);
     }
     this.#render();
   }
   #dirty() {
-    return this.#selected !== "" && JSON.stringify(this.#files) !== this.#orig;
+    return this.#selected !== "" && !sameFiles(this.#files, this.#orig);
   }
   #say(msg, bad) {
     this.#status = msg;
@@ -5450,10 +5636,12 @@ var OmpOgrafLibrary = class extends HTMLElement {
     if (dot) dot.style.display = d ? "" : "none";
     const save = this.#root.querySelector("button.save");
     if (save) save.disabled = !d;
+    const revert = this.#root.querySelector("button.revert");
+    if (revert) revert.disabled = !d;
   }
   // ── Aktionen ──
   async #newTemplate(designer = false) {
-    const name = await promptDialog(tr3("askName"));
+    const name = await promptDialog(tr4("askName"));
     if (!name?.trim()) return;
     const id = nextFreeId(name, this.#list.map((e) => e.id));
     const err = designer ? await this.#call("library.save", {
@@ -5463,7 +5651,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
       id,
       name: name.trim()
     });
-    if (err) return this.#say(tr3("saveFailed", {
+    if (err) return this.#say(tr4("saveFailed", {
       why: err
     }), true);
     await this.#loadList();
@@ -5472,7 +5660,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
   /** Sendetest: die gespeicherte Vorlage auf dem Grafik-Node einblenden, weiterschalten oder ausblenden. */
   async #test(what) {
     if (!this.#selected) return;
-    if (what === "show" && this.#dirty()) return this.#say(tr3("saveFirst"), true);
+    if (what === "show" && this.#dirty()) return this.#say(tr4("saveFirst"), true);
     const body = {
       layerId: "editor-test"
     };
@@ -5481,38 +5669,38 @@ var OmpOgrafLibrary = class extends HTMLElement {
       body.data = defaultsOf2(this.#fields);
     }
     const err = await this.#call(what, body);
-    this.#say(err ? tr3("testFailed", {
+    this.#say(err ? tr4("testFailed", {
       why: err
     }) : "", !!err);
   }
   async #duplicate() {
     if (!this.#selected) return;
-    const name = await promptDialog(tr3("askCopyName"), `${this.#selected}-kopie`);
+    const name = await promptDialog(tr4("askCopyName"), `${this.#selected}-kopie`);
     if (!name?.trim()) return;
     const id = nextFreeId(name, this.#list.map((e) => e.id));
     const err = await this.#call("library.duplicate", {
       id: this.#selected,
       newId: id
     });
-    if (err) return this.#say(tr3("saveFailed", {
+    if (err) return this.#say(tr4("saveFailed", {
       why: err
     }), true);
     await this.#loadList();
     await this.#open(id);
   }
   async #delete() {
-    if (!this.#selected || !await confirmDialog2(tr3("askDelete", {
+    if (!this.#selected || !await confirmDialog2(tr4("askDelete", {
       id: this.#selected
     }))) return;
     const err = await this.#call("library.delete", {
       id: this.#selected
     });
-    if (err) return this.#say(tr3("saveFailed", {
+    if (err) return this.#say(tr4("saveFailed", {
       why: err
     }), true);
     this.#selected = "";
     this.#files = {};
-    this.#orig = "";
+    this.#orig = {};
     await this.#loadList();
     this.#render();
   }
@@ -5523,15 +5711,24 @@ var OmpOgrafLibrary = class extends HTMLElement {
       id: this.#selected,
       files: this.#files
     });
-    if (err) return this.#say(tr3("saveFailed", {
+    if (err) return this.#say(tr4("saveFailed", {
       why: err
     }), true);
     const id = this.#selected;
+    const sent = this.#files;
     await this.#loadList();
-    this.#orig = "";
-    this.#selected = "";
-    await this.#open(id);
-    this.#say(tr3("saved"), false);
+    try {
+      const pkg = await this.#param(`library.${id}`);
+      if (this.#selected !== id) return;
+      this.#orig = sameFiles(pkg.files, sent) ? sent : pkg.files;
+      if (this.#files === sent) this.#files = this.#orig;
+      this.#serverErrors = pkg.errors;
+      this.#serverWarnings = pkg.warnings;
+    } catch {
+      this.#orig = sent;
+    }
+    this.#render();
+    this.#say(tr4("saved"), false);
   }
   #export() {
     if (!this.#selected) return;
@@ -5548,14 +5745,14 @@ var OmpOgrafLibrary = class extends HTMLElement {
   }
   async #rename() {
     if (!this.#selected) return;
-    if (this.#dirty() && !await confirmDialog2(tr3("leaveDirty"))) return;
+    if (this.#dirty() && !await confirmDialog2(tr4("leaveDirty"))) return;
     const old = this.#selected;
-    const wanted = await promptDialog(tr3("askRename", {
+    const wanted = await promptDialog(tr4("askRename", {
       id: old
     }), old);
     const id = slugify(wanted ?? "");
     if (!id || id === old) return;
-    if (this.#list.some((e) => e.id === id)) return this.#say(tr3("renameFailed", {
+    if (this.#list.some((e) => e.id === id)) return this.#say(tr4("renameFailed", {
       why: id
     }), true);
     const files = renamePackage(this.#files, old, id);
@@ -5563,16 +5760,16 @@ var OmpOgrafLibrary = class extends HTMLElement {
       id,
       files
     });
-    if (err) return this.#say(tr3("renameFailed", {
+    if (err) return this.#say(tr4("renameFailed", {
       why: err
     }), true);
     err = await this.#call("library.delete", {
       id: old
     });
-    if (err) this.#say(tr3("renameFailed", {
+    if (err) this.#say(tr4("renameFailed", {
       why: err
     }), true);
-    this.#orig = "";
+    this.#orig = {};
     this.#selected = "";
     await this.#loadList();
     await this.#open(id);
@@ -5582,7 +5779,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
     const taken = this.#list.map((e) => e.id);
     if (taken.includes(id)) {
       const newId = nextFreeId(id, taken);
-      if (!batch && !await confirmDialog2(tr3("importExists", {
+      if (!batch && !await confirmDialog2(tr4("importExists", {
         id,
         newId
       }))) return "";
@@ -5594,7 +5791,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
       files
     });
     if (err) {
-      this.#say(tr3("importFailed", {
+      this.#say(tr4("importFailed", {
         why: `${id}: ${err}`
       }), true);
       return "";
@@ -5613,7 +5810,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
   /** Paket aus Dateien eines Archivs: ID aus dem Manifest, Manifest-Dateiname und `main` angleichen. */
   #normalizePackage(files, fallbackName) {
     const m = parseManifest(files);
-    if (!m) return "Manifest (*.ograf.json) fehlt oder ist kein JSON";
+    if (!m) return tr4("noManifest");
     const id = typeof m.id === "string" && slugify(m.id) === m.id ? m.id : slugify(String(m.name ?? fallbackName));
     if (!id) return "id";
     const had = typeof m.id === "string" ? m.id : id;
@@ -5631,14 +5828,14 @@ var OmpOgrafLibrary = class extends HTMLElement {
       try {
         pk = await readZipPackages(new Uint8Array(await file.arrayBuffer()));
       } catch (e) {
-        this.#say(tr3("importFailed", {
+        this.#say(tr4("importFailed", {
           why: e.message
         }), true);
         return done;
       }
       if (!pk.packages.length) {
-        this.#say(tr3("importFailed", {
-          why: "Manifest (*.ograf.json) fehlt oder ist kein JSON"
+        this.#say(tr4("importFailed", {
+          why: tr4("noManifest")
         }), true);
         return done;
       }
@@ -5647,7 +5844,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
       for (const p of pk.packages) {
         const r = this.#normalizePackage(bytesToFiles(p.files), file.name.replace(/\.zip$/i, ""));
         if (typeof r === "string") {
-          this.#say(tr3("importFailed", {
+          this.#say(tr4("importFailed", {
             why: r
           }), true);
           continue;
@@ -5658,7 +5855,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
     } else {
       const r = importPackage(await file.text());
       if ("error" in r) {
-        this.#say(tr3("importFailed", {
+        this.#say(tr4("importFailed", {
           why: r.error
         }), true);
         return done;
@@ -5666,7 +5863,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
       const id = await this.#saveImported(r.id, r.files, false);
       if (id) done.push(id);
     }
-    if (skipped.length) this.#say(tr3("importSkipped", {
+    if (skipped.length) this.#say(tr4("importSkipped", {
       list: skipped.slice(0, 12).join(", ") + (skipped.length > 12 ? ` \u2026 (+${skipped.length - 12})` : "")
     }), false);
     return done;
@@ -5686,13 +5883,13 @@ var OmpOgrafLibrary = class extends HTMLElement {
     await this.#loadList();
     if (last) await this.#open(last);
     const msgs = [];
-    if (n > 1) msgs.push(tr3("importedMany", {
+    if (n > 1) msgs.push(tr4("importedMany", {
       n: String(n)
     }));
-    if (this.#evalIds.length) msgs.push(tr3("importEval", {
+    if (this.#evalIds.length) msgs.push(tr4("importEval", {
       list: this.#evalIds.join(", ")
     }));
-    if (this.#spxIds.length) msgs.push(tr3("importSpx", {
+    if (this.#spxIds.length) msgs.push(tr4("importSpx", {
       list: this.#spxIds.join(", ")
     }));
     if (msgs.length) this.#say(msgs.join(" \xB7 "), this.#evalIds.length > 0);
@@ -5719,7 +5916,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
     const root = this.#root;
     root.innerHTML = "";
     const style = this.#el("style");
-    style.textContent = STYLE3;
+    style.textContent = STYLE4;
     const wrap = this.#el("div", "wrap");
     wrap.append(this.#renderSide(), this.#renderMain());
     root.append(style, wrap);
@@ -5727,7 +5924,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
   #renderSide() {
     const side = this.#el("div", "side");
     const bar = this.#el("div", "bar");
-    const imp = this.#el("label", "b", tr3("importBtn"));
+    const imp = this.#el("label", "b", tr4("importBtn"));
     const input = this.#el("input");
     input.type = "file";
     input.accept = ".zip,.json,application/zip,application/json";
@@ -5741,10 +5938,10 @@ var OmpOgrafLibrary = class extends HTMLElement {
       if (fl.length) void this.#importAll(fl);
     });
     imp.append(input);
-    bar.append(this.#btn(tr3("newTpl"), () => void this.#newTemplate(), "primary"), this.#btn(tr3("newDesigner"), () => void this.#newTemplate(true), "primary"), imp);
+    bar.append(this.#btn(tr4("newTpl"), () => void this.#newTemplate(), "primary"), this.#btn(tr4("newDesigner"), () => void this.#newTemplate(true), "primary"), imp);
     const search = this.#el("input");
     search.type = "text";
-    search.placeholder = tr3("search");
+    search.placeholder = tr4("search");
     search.value = this.#filter;
     search.addEventListener("input", () => {
       this.#filter = search.value;
@@ -5757,8 +5954,8 @@ var OmpOgrafLibrary = class extends HTMLElement {
     const list = this.#el("div", "list");
     const q = this.#filter.trim().toLowerCase();
     const shown = this.#list.filter((e) => !q || e.label.toLowerCase().includes(q) || e.id.includes(q));
-    if (!this.#list.length) list.append(this.#el("div", "status", tr3("empty")));
-    else if (!shown.length) list.append(this.#el("div", "status", tr3("noMatch")));
+    if (!this.#list.length) list.append(this.#el("div", "status", tr4("empty")));
+    else if (!shown.length) list.append(this.#el("div", "status", tr4("noMatch")));
     for (const e of shown) {
       const it = this.#el("button", `item${e.id === this.#selected ? " sel" : ""}`);
       it.type = "button";
@@ -5774,41 +5971,42 @@ var OmpOgrafLibrary = class extends HTMLElement {
   #renderMain() {
     const main = this.#el("div", "main");
     if (!this.#selected) {
-      main.append(this.#el("div", "status", tr3("none")), this.#statusEl());
+      main.append(this.#el("div", "status", tr4("none")), this.#statusEl());
       return main;
     }
     const m = parseManifest(this.#files);
     const head = this.#el("div", "head");
     const valid = this.#serverErrors.length === 0;
-    head.append(this.#el("h3", "", String(m?.name ?? this.#selected)), this.#el("span", `pill${valid ? "" : " bad"}`, valid ? tr3("valid") : tr3("invalid")));
-    const dirty = this.#el("span", "dirty", tr3("dirty"));
+    head.append(this.#el("h3", "", String(m?.name ?? this.#selected)), this.#el("span", `pill${valid ? "" : " bad"}`, valid ? tr4("valid") : tr4("invalid")));
+    const dirty = this.#el("span", "dirty", tr4("dirty"));
     dirty.style.display = this.#dirty() ? "" : "none";
     head.append(dirty);
     const spacer = this.#el("span");
     spacer.style.flex = "1";
-    const save = this.#btn(tr3("save"), () => void this.#save(), "primary save", !this.#dirty());
-    head.append(spacer, this.#tip(this.#btn(tr3("testShow"), () => void this.#test("show")), tr3("testHint")), this.#tip(this.#btn(tr3("testNext"), () => void this.#test("continue")), tr3("testNextHint")), this.#tip(this.#btn(tr3("testOff"), () => void this.#test("hide")), tr3("testOffHint")), this.#btn(tr3("duplicate"), () => void this.#duplicate()), this.#btn(tr3("rename"), () => void this.#rename()), this.#btn(tr3("exportBtn"), () => this.#export()), this.#btn(tr3("delete"), () => void this.#delete()), this.#btn(tr3("revert"), () => this.#revert(), "", false), save);
+    const save = this.#btn(tr4("save"), () => void this.#save(), "primary save", !this.#dirty());
+    save.title = tr4("saveHint");
+    head.append(spacer, this.#tip(this.#btn(tr4("testShow"), () => void this.#test("show")), tr4("testHint")), this.#tip(this.#btn(tr4("testNext"), () => void this.#test("continue")), tr4("testNextHint")), this.#tip(this.#btn(tr4("testOff"), () => void this.#test("hide")), tr4("testOffHint")), this.#btn(tr4("duplicate"), () => void this.#duplicate()), this.#btn(tr4("rename"), () => void this.#rename()), this.#btn(tr4("exportBtn"), () => this.#export()), this.#btn(tr4("delete"), () => void this.#delete()), this.#btn(tr4("revert"), () => this.#revert(), "revert", !this.#dirty()), save);
     main.append(head);
-    if (this.#serverErrors.length) main.append(this.#list_("err", tr3("errors"), this.#serverErrors));
-    if (this.#serverWarnings.length) main.append(this.#list_("warn", tr3("warnings"), this.#serverWarnings));
+    if (this.#serverErrors.length) main.append(this.#list_("err", tr4("errors"), this.#serverErrors));
+    if (this.#serverWarnings.length) main.append(this.#list_("warn", tr4("warnings"), this.#serverWarnings));
     const tabs = this.#el("div", "tabs");
     const tabList = [
       [
         "general",
-        tr3("tabGeneral")
+        tr4("tabGeneral")
       ],
       [
         "params",
-        tr3("tabParams")
+        tr4("tabParams")
       ],
       [
         "source",
-        tr3("tabSource")
+        tr4("tabSource")
       ]
     ];
     if (isDesigner(this.#files)) tabList.unshift([
       "canvas",
-      tr3("tabCanvas")
+      tr4("tabCanvas")
     ]);
     for (const [id, label] of tabList) {
       const t3 = this.#el("button", `tab${this.#tab === id ? " on" : ""}`, label);
@@ -5821,7 +6019,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
       tabs.append(t3);
     }
     main.append(tabs);
-    if (!m && this.#tab !== "source") main.append(this.#el("div", "status bad", tr3("manifestBroken")));
+    if (!m && this.#tab !== "source") main.append(this.#el("div", "status bad", tr4("manifestBroken")));
     else if (this.#tab === "canvas" && isDesigner(this.#files)) main.append(this.#renderCanvas());
     else if (this.#tab === "general") main.append(this.#renderGeneral(m));
     else if (this.#tab === "params") main.append(this.#renderParams());
@@ -5831,7 +6029,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
   }
   #revert() {
     if (!this.#dirty()) return;
-    this.#files = JSON.parse(this.#orig);
+    this.#files = this.#orig;
     this.#syncFields();
     const sc = this.#files["scene.json"] ? parseScene(this.#files["scene.json"]) : null;
     if (sc) this.#canvas?.setScene(sc);
@@ -5871,12 +6069,12 @@ var OmpOgrafLibrary = class extends HTMLElement {
       this.#writeManifest((prev) => applyForm(prev, f, this.#selected));
     };
     const row = (label, el2) => form.append(this.#el("label", "k", label), el2);
-    row(tr3("name"), this.#input(f.name, "text", (v) => upd({
+    row(tr4("name"), this.#input(f.name, "text", (v) => upd({
       name: v
     })));
-    row(tr3("id"), this.#input(this.#selected, "text", () => {
+    row(tr4("id"), this.#input(this.#selected, "text", () => {
     }, true));
-    row(tr3("version"), this.#input(f.version, "text", (v) => upd({
+    row(tr4("version"), this.#input(f.version, "text", (v) => upd({
       version: v
     })));
     const desc = this.#el("textarea");
@@ -5886,23 +6084,23 @@ var OmpOgrafLibrary = class extends HTMLElement {
     desc.addEventListener("input", () => upd({
       description: desc.value
     }));
-    row(tr3("description"), desc);
-    row(tr3("author"), this.#input(f.authorName, "text", (v) => upd({
+    row(tr4("description"), desc);
+    row(tr4("author"), this.#input(f.authorName, "text", (v) => upd({
       authorName: v
     })));
-    row(tr3("authorEmail"), this.#input(f.authorEmail, "text", (v) => upd({
+    row(tr4("authorEmail"), this.#input(f.authorEmail, "text", (v) => upd({
       authorEmail: v
     })));
-    row(tr3("authorUrl"), this.#input(f.authorUrl, "text", (v) => upd({
+    row(tr4("authorUrl"), this.#input(f.authorUrl, "text", (v) => upd({
       authorUrl: v
     })));
-    row(tr3("steps"), this.#input(f.stepCount, "number", (v) => upd({
+    row(tr4("steps"), this.#input(f.stepCount, "number", (v) => upd({
       stepCount: Number(v) || 1
     })));
-    row(tr3("realtime"), this.#check(f.supportsRealTime, (v) => upd({
+    row(tr4("realtime"), this.#check(f.supportsRealTime, (v) => upd({
       supportsRealTime: v
     })));
-    row(tr3("nonRealtime"), this.#check(f.supportsNonRealTime, (v) => upd({
+    row(tr4("nonRealtime"), this.#check(f.supportsNonRealTime, (v) => upd({
       supportsNonRealTime: v
     })));
     const res = this.#el("div", "row2");
@@ -5911,8 +6109,8 @@ var OmpOgrafLibrary = class extends HTMLElement {
     })), this.#input(f.height, "number", (v) => upd({
       height: Number(v) || 0
     })));
-    row(tr3("resolution"), res);
-    row(tr3("frameRate"), this.#input(f.frameRate, "number", (v) => upd({
+    row(tr4("resolution"), res);
+    row(tr4("frameRate"), this.#input(f.frameRate, "number", (v) => upd({
       frameRate: Number(v) || 0
     })));
     const thumb = this.#el("select");
@@ -5920,7 +6118,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
       "",
       ...Object.keys(this.#files).filter((n2) => /\.(png|jpe?g|webp|gif)$/i.test(n2))
     ]) {
-      const o = this.#el("option", "", n || tr3("noThumb"));
+      const o = this.#el("option", "", n || tr4("noThumb"));
       o.value = n;
       thumb.append(o);
     }
@@ -5928,7 +6126,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
     thumb.addEventListener("change", () => upd({
       thumbnail: thumb.value
     }));
-    row(tr3("thumbnail"), thumb);
+    row(tr4("thumbnail"), thumb);
     return form;
   }
   #writeFields() {
@@ -5950,7 +6148,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
         this.#writeFields();
       }));
       if (fd.kind === "raw") {
-        const note = this.#el("span", "status", tr3("rawField"));
+        const note = this.#el("span", "status", tr4("rawField"));
         note.style.gridColumn = "3 / 5";
         row.append(note);
         const ctl0 = this.#el("span", "bar");
@@ -5965,7 +6163,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
       }
       const sel = this.#el("select");
       for (const k of kinds) {
-        const o = this.#el("option", "", tr3(KIND_LABEL2[k]));
+        const o = this.#el("option", "", tr4(KIND_LABEL2[k]));
         o.value = k;
         sel.append(o);
       }
@@ -5980,18 +6178,18 @@ var OmpOgrafLibrary = class extends HTMLElement {
       req.append(this.#check(fd.required, (v) => {
         fd.required = v;
         this.#writeFields();
-      }), document.createTextNode(` ${tr3("required")}`));
+      }), document.createTextNode(` ${tr4("required")}`));
       const ctl = this.#el("span", "bar");
       ctl.append(this.#btn("\u25B2", () => this.#move(i, -1), "", i === 0), this.#btn("\u25BC", () => this.#move(i, 1), "", i === this.#fields.length - 1), this.#btn("\u2715", () => {
         this.#fields.splice(i, 1);
         this.#writeFields();
         this.#render();
       }));
-      ctl.title = `${tr3("up")} / ${tr3("down")} / ${tr3("remove")}`;
+      ctl.title = `${tr4("up")} / ${tr4("down")} / ${tr4("remove")}`;
       row.append(req, ctl);
       if (fd.kind === "choice") {
         const ch = this.#el("div", "ch");
-        ch.append(this.#el("span", "", `${tr3("choices")}: `));
+        ch.append(this.#el("span", "", `${tr4("choices")}: `));
         ch.append(this.#input(fd.choices.join(", "), "text", (v) => {
           fd.choices = v.split(",").map((s) => s.trim()).filter(Boolean);
           this.#writeFields();
@@ -6001,8 +6199,8 @@ var OmpOgrafLibrary = class extends HTMLElement {
       box.append(row);
     });
     const issues = validateFields(this.#fields);
-    if (issues.length) box.append(this.#list_("err", tr3("errors"), issues));
-    box.append(this.#btn(tr3("addField"), () => {
+    if (issues.length) box.append(this.#list_("err", tr4("errors"), issues));
+    box.append(this.#btn(tr4("addField"), () => {
       let n = 1;
       while (this.#fields.some((f) => f.key === `feld${n}`)) n++;
       this.#fields.push({
@@ -6029,11 +6227,11 @@ var OmpOgrafLibrary = class extends HTMLElement {
         ],
         [
           "true",
-          tr3("kBool") + ": \u2713"
+          tr4("kBool") + ": \u2713"
         ],
         [
           "false",
-          tr3("kBool") + ": \u2717"
+          tr4("kBool") + ": \u2717"
         ]
       ]) {
         const o = this.#el("option", "", l);
@@ -6074,7 +6272,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
   }
   #renderCanvas() {
     const scene = parseScene(this.#files["scene.json"] ?? "");
-    if (!scene) return this.#el("div", "status bad", tr3("manifestBroken"));
+    if (!scene) return this.#el("div", "status bad", tr4("manifestBroken"));
     if (!this.#canvas) {
       this.#canvas = new CanvasEditor({
         scene,
@@ -6084,7 +6282,8 @@ var OmpOgrafLibrary = class extends HTMLElement {
         fonts: () => Object.keys(this.#files).filter((n) => /\.(woff2?|ttf)$/i.test(n)),
         params: () => this.#fields.map((f) => ({
           key: f.key,
-          kind: f.kind
+          kind: f.kind,
+          def: f.def
         })),
         data: () => defaultsOf2(this.#fields),
         onChange: (sc) => this.#onScene(sc)
@@ -6093,18 +6292,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
     return this.#canvas.el;
   }
   #assetUrl(name) {
-    const c = this.#files[name] ?? "";
-    const ext = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
-    if (c.startsWith("base64:")) {
-      const mime = [
-        "woff",
-        "woff2",
-        "ttf"
-      ].includes(ext) ? `font/${ext}` : `image/${ext === "jpg" ? "jpeg" : ext}`;
-      return `data:${mime};base64,${c.slice(7)}`;
-    }
-    if (ext === "svg") return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(c)}`;
-    return "";
+    return assetDataUrl(this.#files, name);
   }
   /** Szene → Paketdateien (`scene.json`, erzeugtes Hauptmodul) und fehlende Parameter im Manifest-Schema. */
   #onScene(sc) {
@@ -6124,14 +6312,14 @@ var OmpOgrafLibrary = class extends HTMLElement {
       o.value = n;
       sel.append(o);
     }
-    if (!this.#files[this.#sourceFile]) this.#sourceFile = Object.keys(this.#files)[0] ?? "";
+    if (this.#files[this.#sourceFile] === void 0) this.#sourceFile = Object.keys(this.#files)[0] ?? "";
     sel.value = this.#sourceFile;
     sel.addEventListener("change", () => {
       this.#sourceFile = sel.value;
       this.#render();
     });
     const isManifest = this.#sourceFile.endsWith(".ograf.json");
-    bar.append(this.#el("span", "", `${tr3("file")}:`), sel, this.#btn(tr3("addFile"), () => void this.#addFile()), this.#btn(tr3("delFile"), () => {
+    bar.append(this.#el("span", "", `${tr4("file")}:`), sel, this.#btn(tr4("addFile"), () => void this.#addFile()), this.#btn(tr4("delFile"), () => {
       const n = this.#sourceFile;
       const { [n]: _gone, ...rest2 } = this.#files;
       this.#files = rest2;
@@ -6139,7 +6327,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
       this.#markDirty();
       this.#render();
     }, "", isManifest));
-    const upload = this.#el("label", "b", tr3("upload"));
+    const upload = this.#el("label", "b", tr4("upload"));
     const up = this.#el("input");
     up.type = "file";
     up.style.display = "none";
@@ -6153,7 +6341,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
     if (isBinaryName(this.#sourceFile)) {
       const content = this.#files[this.#sourceFile] ?? "";
       const info = this.#el("div", "fields");
-      info.append(this.#el("div", "status", tr3("binaryInfo", {
+      info.append(this.#el("div", "status", tr4("binaryInfo", {
         kb: String(Math.round(content.length * 3 / 4 / 1024))
       })));
       const ext = this.#sourceFile.slice(this.#sourceFile.lastIndexOf(".") + 1).toLowerCase();
@@ -6177,7 +6365,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
     ta.value = this.#files[this.#sourceFile] ?? "";
     if (isDesigner(this.#files) && (this.#sourceFile === `${this.#selected}.js` || this.#sourceFile === "scene.json")) {
       ta.readOnly = true;
-      box.append(this.#el("div", "status", tr3("generated")));
+      box.append(this.#el("div", "status", tr4("generated")));
     }
     ta.addEventListener("input", () => {
       this.#files = {
@@ -6212,7 +6400,7 @@ var OmpOgrafLibrary = class extends HTMLElement {
     this.#render();
   }
   async #addFile() {
-    const name = await promptDialog(tr3("askFile"));
+    const name = await promptDialog(tr4("askFile"));
     const n = (name ?? "").trim();
     if (!n || this.#files[n] !== void 0) return;
     this.#files = {
@@ -8683,11 +8871,11 @@ var NewsCutView = class extends HTMLElement {
       await Promise.all([
         "a1",
         "a2"
-      ].map((tr4) => {
-        const a = laneAt(p.doc.clips, tr4, f0);
+      ].map((tr5) => {
+        const a = laneAt(p.doc.clips, tr5, f0);
         const px = a && !a.clip.ref.startsWith("vo:") ? this.#trimProxies.get(a.clip.ref) : void 0;
         const r = a ? this.#sources.get(a.clip.ref)?.rate ?? p.rate : p.rate;
-        return px ? lanes[tr4].mat.prime(px, r.num / r.den, a.srcFrame) : Promise.resolve();
+        return px ? lanes[tr5].mat.prime(px, r.num / r.den, a.srcFrame) : Promise.resolve();
       }));
       if (this.#live || !this.isConnected || this.#data?.project !== p) return;
     }
@@ -8747,13 +8935,13 @@ var NewsCutView = class extends HTMLElement {
     const fi = Math.floor(f);
     const v = laneAt(p.doc.clips, "v", fi);
     this.#liveFollow("v", v?.clip ?? null, v?.srcFrame ?? 0, this.#cursorPlayer, null, 0);
-    for (const tr4 of [
+    for (const tr5 of [
       "a1",
       "a2"
     ]) {
-      const a = laneAt(p.doc.clips, tr4, fi);
+      const a = laneAt(p.doc.clips, tr5, fi);
       const vol = a && !l.muted ? clipVolume(p.doc.clips, a.clip, fi, p.rate) : 0;
-      this.#liveFollow(tr4, a?.clip ?? null, a?.srcFrame ?? 0, l[tr4].seg, l[tr4], vol);
+      this.#liveFollow(tr5, a?.clip ?? null, a?.srcFrame ?? 0, l[tr5].seg, l[tr5], vol);
     }
     this.#gfx.show(p.doc.graphics ?? [], fi, fps);
     for (const m of this.#timeline.querySelectorAll("[data-cursor-offset]")) m.style.left = `${f * this.#scale + Number(m.dataset.cursorOffset)}px`;
